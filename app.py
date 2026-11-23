@@ -17,5 +17,7 @@ def inject_base_url():
 
 # Enregistrement des contrôleurs (blueprints)
 app.register_blueprint(bp_accueil)
+from controllers.calcul import bp_calcul
+app.register_blueprint(bp_calcul)
 if __name__ == "__main__":
     app.run(debug=True)
