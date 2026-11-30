@@ -1,0 +1,168 @@
+"""
+Client de l'API Open-Meteo
+
+Parcours :
+    - vérifier les entrées (code INSEE, modèle, horizon) AVANT tout appel réseau ;
+    - regarder dans le cache (models/cache.py) ;
+    - sinon : lire latitude/longitude dans Dim_Commune, appeler Open-Meteo
+     (délai maximal + nouvelles tentatives), convertir au format du contrat ;
+    - mettre la série en cache et la renvoyer.
+
+En cas d'échec, la fonction lève ClientAPIErreur : le contrôleur affiche alors
+le message à l'utilisateur et n'appelle PAS calculer_indicateur .
+
+"""
+import json
+import re
+import time
+from urllib.error import HTTPError, URLError
+from urllib.parse import urlencode
+from urllib.request import urlopen
+
+from models import cache
+
+URL_API = "https://climate-api.open-meteo.com/v1/climate"
+DELAI_MAX_S = 20                
+ATTENTES_RETENTATIVES_S = [1, 2]  
+MESSAGE_INDISPONIBLE = "Les données climatiques sont momentanément indisponibles. Veuillez réessayer."
+
+# Horizons du contrat (partie C) -> dates demandées à l'API
+HORIZONS = {
+    "2030": ("2021-01-01", "2030-12-31"),
+    "2040": ("2031-01-01", "2040-12-31"),
+    "2050": ("2041-01-01", "2050-12-31"),
+    "reference": ("1991-01-01", "2020-12-31"),
+}
+
+# Les 7 modèles de Dim_Modele (contrat : « Les 7 modèles climatiques de l'API Open-Meteo »)
+MODELES = {"CMCC_CM2_VHR4", "FGOALS_f3_H", "HiRAM_SIT_HR", "MRI_AGCM3_2_S",
+           "EC_Earth3P_HR", "MPI_ESM1_2_XR", "NICAM16_8S"}
+
+# Correspondance contrat -> nom Open-Meteo (partie A du contrat)
+CHAMPS = {
+    "t_min": "temperature_2m_min",
+    "t_max": "temperature_2m_max",
+    "t_moy": "temperature_2m_mean",
+    "precip": "precipitation_sum",
+}
+
+
+class ClientAPIErreur(Exception):
+    """Erreur du client API. `message` est le texte à afficher à l'utilisateur."""
+    def __init__(self, message, detail=""):
+        super().__init__(f"{message} {detail}".strip())
+        self.message = message
+        self.detail = detail      # pour les logs, jamais affiché à l'utilisateur
+
+
+# Vérification des entrées 
+def verifier_entrees(code_insee, modele, horizon):
+    """Refuse une demande invalide avant de dépenser un appel réseau."""
+    if not isinstance(code_insee, str) or not re.fullmatch(r"[0-9][0-9AB][0-9]{3}", code_insee):
+        raise ClientAPIErreur("Code INSEE invalide.", repr(code_insee))
+    if modele not in MODELES:
+        raise ClientAPIErreur("Modèle climatique inconnu.", repr(modele))
+    if horizon not in HORIZONS:
+        raise ClientAPIErreur("Horizon inconnu.", repr(horizon))
+
+
+# Coordonnées de la commune (Dim_Commune) 
+def lire_coordonnees_en_base(code_insee):
+    """Renvoie (latitude, longitude) depuis Dim_Commune, ou None si la commune n'existe pas."""
+    from sqlalchemy import text
+    from models.db import Session
+    session = Session()
+    try:
+        ligne = session.execute(
+            text("SELECT latitude, longitude FROM Dim_Commune WHERE code_insee = :code"),
+            {"code": code_insee},
+        ).first()
+    finally:
+        session.close()
+    if ligne is None or ligne.latitude is None or ligne.longitude is None:
+        return None
+    return float(ligne.latitude), float(ligne.longitude)
+
+
+# Appel à Open-Meteo avec délai et nouvelles tentatives 
+def appeler_api(parametres, ouvrir_url=urlopen, attendre=time.sleep):
+    """Appelle l'API et renvoie le JSON décodé.
+    Nouvelle tentative seulement si : délai dépassé, réseau coupé, HTTP 429 ou 5xx."""
+    url = URL_API + "?" + urlencode(parametres)
+    derniere_erreur = ""
+    for tentative in range(len(ATTENTES_RETENTATIVES_S) + 1):
+        if tentative > 0:
+            attendre(ATTENTES_RETENTATIVES_S[tentative - 1])
+        try:
+            with ouvrir_url(url, timeout=DELAI_MAX_S) as reponse:
+                return json.load(reponse)
+        except HTTPError as erreur:
+            derniere_erreur = f"HTTP {erreur.code}"
+            if erreur.code != 429 and erreur.code < 500:
+                break                  
+        except (URLError, TimeoutError) as erreur:
+            derniere_erreur = f"réseau / délai dépassé : {erreur}"
+        except json.JSONDecodeError:
+            raise ClientAPIErreur(MESSAGE_INDISPONIBLE, "réponse qui n'est pas du JSON")
+    raise ClientAPIErreur(MESSAGE_INDISPONIBLE, derniere_erreur)
+
+
+# Conversion au format du contrat 
+def convertir_reponse(donnees, code_insee):
+    """Transforme la réponse Open-Meteo en liste de journées au format du contrat.
+    Lève ClientAPIErreur si la réponse est inutilisable."""
+    jours = donnees.get("daily") if isinstance(donnees, dict) else None
+    if not jours or "time" not in jours:
+        raise ClientAPIErreur(MESSAGE_INDISPONIBLE, "réponse sans bloc 'daily'")
+    dates = jours["time"]
+    if not dates or len(set(dates)) != len(dates):
+        raise ClientAPIErreur(MESSAGE_INDISPONIBLE, "dates absentes ou en double")
+    for champ_api in CHAMPS.values():
+        if champ_api not in jours or len(jours[champ_api]) != len(dates):
+            raise ClientAPIErreur(MESSAGE_INDISPONIBLE, f"liste '{champ_api}' absente ou de mauvaise taille")
+
+    serie = []
+    for i, date in enumerate(dates):
+        ligne = {"code_insee": code_insee, "date": date}
+        for champ_contrat, champ_api in CHAMPS.items():
+            ligne[champ_contrat] = jours[champ_api][i]       # null reste None, jamais 0
+        if ligne["precip"] is not None and ligne["precip"] < 0:
+            raise ClientAPIErreur(MESSAGE_INDISPONIBLE, f"pluie négative le {date}")
+        serie.append(ligne)
+    return serie
+
+
+# La fonction appelée par les contrôleurs 
+def obtenir_serie(code_insee, modele, horizon,
+                  lire_coordonnees=lire_coordonnees_en_base,
+                  ouvrir_url=urlopen, attendre=time.sleep):
+    """Renvoie la série climatique (partie A du contrat) pour une commune,
+    un modèle et un horizon. Lève ClientAPIErreur en cas de problème.
+
+    Les trois derniers paramètres servent aux tests (réponses simulées) :
+    les contrôleurs appellent simplement obtenir_serie(code_insee, modele, horizon)."""
+    verifier_entrees(code_insee, modele, horizon)
+    date_debut, date_fin = HORIZONS[horizon]
+
+    serie = cache.lire_cache(code_insee, modele, date_debut, date_fin)
+    if serie is not None:
+        return serie
+
+    coordonnees = lire_coordonnees(code_insee)
+    if coordonnees is None:
+        raise ClientAPIErreur("Cette commune n'est pas disponible.", repr(code_insee))
+    latitude, longitude = coordonnees
+
+    parametres = {
+        "latitude": latitude,
+        "longitude": longitude,
+        "start_date": date_debut,
+        "end_date": date_fin,
+        "models": modele,
+        "daily": ",".join(CHAMPS.values()),
+    }
+    donnees = appeler_api(parametres, ouvrir_url=ouvrir_url, attendre=attendre)
+    serie = convertir_reponse(donnees, code_insee)
+
+    cache.ecrire_cache(code_insee, modele, date_debut, date_fin, serie)
+    return serie

@@ -1,0 +1,135 @@
+"""
+
+Tests du client API avec des réponses SIMULÉES (pas de réseau, pas de base).
+Correspond aux tests 3 à 11 du plan de tests de la conception DEV.
+Lancer : python test_client_api.py
+
+"""
+
+import io
+import json
+from urllib.error import HTTPError, URLError
+
+import models.cache as cache
+import models.client_api as client
+from models.client_api import ClientAPIErreur, obtenir_serie
+
+cache.DOSSIER_CACHE = cache.DOSSIER_CACHE.parent / "cache_test"
+
+
+def vider_cache():
+    if cache.DOSSIER_CACHE.exists():
+        for f in cache.DOSSIER_CACHE.iterdir():
+            f.unlink()
+        cache.DOSSIER_CACHE.rmdir()
+
+
+def reponse(t_min=(2.8, 5.6), precip=(0.91, 10.57), dates=("2049-04-01", "2049-04-02")):
+    """Fabrique une réponse Open-Meteo simulée."""
+    return {"daily": {"time": list(dates), "temperature_2m_min": list(t_min),
+                      "temperature_2m_max": [12.0, 13.9], "temperature_2m_mean": [7.3, 10.8],
+                      "precipitation_sum": list(precip)}}
+
+
+class FausseAPI:
+    """Remplace urlopen : renvoie (ou lève) les éléments de `scenario` dans l'ordre."""
+    def __init__(self, *scenario):
+        self.scenario = list(scenario)
+        self.nb_appels = 0
+
+    def __call__(self, url, timeout):
+        self.nb_appels += 1
+        element = self.scenario.pop(0)
+        if isinstance(element, Exception):
+            raise element
+        return io.BytesIO(json.dumps(element).encode("utf-8"))
+
+
+REIMS = lambda code: (49.2583, 4.0317)
+SANS_ATTENTE = lambda secondes: None
+M = "MRI_AGCM3_2_S"
+
+
+def appeler(api, code="51454", modele=M, horizon="2050", coord=REIMS):
+    return obtenir_serie(code, modele, horizon, lire_coordonnees=coord,
+                         ouvrir_url=api, attendre=SANS_ATTENTE)
+
+
+def doit_echouer(fonction):
+    try:
+        fonction()
+    except ClientAPIErreur as e:
+        return e
+    raise AssertionError("une ClientAPIErreur était attendue")
+
+
+vider_cache()
+
+# Demande correcte : 6 champs du contrat, dans l'ordre
+s = appeler(FausseAPI(reponse()))
+assert len(s) == 2 and list(s[0].keys()) == ["code_insee", "date", "t_min", "t_max", "t_moy", "precip"]
+print("TEST 1-2 : demande correcte, format du contrat OK")
+
+# Test 3 : code INSEE commençant par 0
+vider_cache()
+s = appeler(FausseAPI(reponse()), code="01001")
+assert s[0]["code_insee"] == "01001"
+print("TEST 3 : code INSEE '01001' conservé OK")
+
+# Test 4 : température manquante -> None, jamais 0
+vider_cache()
+s = appeler(FausseAPI(reponse(t_min=(None, 5.6))))
+assert s[0]["t_min"] is None
+print("TEST 4 : valeur manquante reste null OK")
+
+# Test 5 : précipitation négative -> rejet
+vider_cache()
+doit_echouer(lambda: appeler(FausseAPI(reponse(precip=(-1.0, 2.0)))))
+print("TEST 5 : pluie négative rejetée OK")
+
+# Test 6 : dates en double -> rejet
+doit_echouer(lambda: appeler(FausseAPI(reponse(dates=("2049-04-01", "2049-04-01")))))
+print("TEST 6 : dates en double rejetées OK")
+
+# Tests 7 et 8 : code INSEE / modèle invalides -> refusés AVANT tout appel réseau
+for code, modele in [("1234", M), ("abcde", M), ("51454", "FAUX_MODELE")]:
+    api = FausseAPI()
+    doit_echouer(lambda: appeler(api, code=code, modele=modele))
+    assert api.nb_appels == 0
+print("TEST 7-8 : entrées invalides refusées sans appel réseau OK")
+
+# Test 9 : API indisponible (délai dépassé 3 fois) -> message clair
+api = FausseAPI(URLError("timeout"), URLError("timeout"), URLError("timeout"))
+e = doit_echouer(lambda: appeler(api))
+assert e.message == client.MESSAGE_INDISPONIBLE and api.nb_appels == 3
+print("TEST 9 : API indisponible -> message clair après 3 essais OK")
+
+# Test 10 : HTTP 429 puis réponse correcte -> la nouvelle tentative réussit
+api = FausseAPI(HTTPError("url", 429, "Too Many Requests", None, None), reponse())
+assert len(appeler(api)) == 2 and api.nb_appels == 2
+print("TEST 10 : 429 puis succès OK")
+
+# Erreur 400 -> pas de nouvelle tentative
+vider_cache()
+api = FausseAPI(HTTPError("url", 400, "Bad Request", None, None))
+doit_echouer(lambda: appeler(api))
+assert api.nb_appels == 1
+print("TEST 10 bis : erreur 400 -> pas de nouvelle tentative OK")
+
+# Test 11 : deux demandes identiques -> un seul appel réseau
+vider_cache()
+api = FausseAPI(reponse())
+appeler(api)
+appeler(api)
+assert api.nb_appels == 1
+print("TEST 11 : la 2e demande vient du cache OK")
+
+# Commune absente de Dim_Commune -> message, pas d'appel
+vider_cache()
+api = FausseAPI()
+doit_echouer(lambda: appeler(api, coord=lambda code: None))
+assert api.nb_appels == 0
+print("TEST 12 : commune inconnue -> refusée sans appel OK")
+
+vider_cache()
+print("\nTous les tests du client API sont passés.")
