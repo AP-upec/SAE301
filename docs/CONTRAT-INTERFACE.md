@@ -1,9 +1,9 @@
 # Contrat d'interface DEV ↔ DATA
 
 - **Projet :** SAÉ 3.01 « Climat & Cultures » — Équipe 06
-- **Version :** v1.2
-- **Date :** 24/11/2026
-- **Statut :** Validé ensemble (DEV + DATA) — Jalon 2
+- **Version :** v1.3
+- **Date :** 30/11/2026
+- **Statut :** Validé ensemble (DEV + DATA) — Jalon 3 (Sprint 1)
 
 Ce document définit **ce que DEV et DATA s'échangent** et **comment** : les colonnes, la fonction à appeler, les règles de calcul, les erreurs, la structure de `Fact_Indicateur`, l'identité de l'utilisateur (RGPD), et les jeux de test validés. Si une règle change, on modifie **ce fichier d'abord**, puis le code.
 
@@ -13,6 +13,7 @@ Ce document définit **ce que DEV et DATA s'échangent** et **comment** : les co
 | v1.0 | 12/11/2026 | Équipe 06 | Version initiale du contrat d'interface (J2) |
 | v1.1 | 22/11/2026 | Équipe 06 (DATA + DEV) | Uniformisation `code_insee`, alignement structure `Fact_Indicateur` (moyennes par horizon), ajout des cas limites (année sans gel, canicule, multi-années), validation des décisions |
 | v1.2 | 24/11/2026 | Équipe 06 (DATA + DEV) | Alignement sur le schéma réel `sae_301` (AlwaysData) : `nom_modele` dans `Dim_Modele`, identifiants numériques (`INT`) pour `id_culture` et `id_modele`, collation `utf8mb4_uca1400_ai_ci` sur `code_insee` et clé étrangère vers `Dim_Commune` |
+| v1.3 | 30/11/2026 | Équipe 06 (DATA + DEV) | Alignement Jalon 3 : ajout de `Dim_Temps` (4 horizons) et des 7 modèles dans `Dim_Modele`, ajout de `id_fait` (`AUTO_INCREMENT`) en clé primaire de `Fact_Indicateur`, sortie de `id_session` de la clé primaire (conservé en colonne indexée) et persistance transactionnelle (`DELETE` puis `INSERT`) |
 
 ---
 
@@ -46,11 +47,12 @@ La base de données partagée est déployée sur **AlwaysData** (MySQL, base `sa
 
 | Dimension | Colonnes utilisées | Remarque |
 |---|---|---|
-| `Dim_Culture` | `id_culture` (`INT`), `t_base_c`, `plafond_gdd_c`, `gdd_maturite_cj`, `seuil_gel_c`, `seuil_stress_thermique_c`, `besoin_eau_mm` | `id_culture` est en `INT`. `plafond_gdd_c` : `30` pour le maïs, `null` pour les autres cultures. `gdd_maturite_cj` peut être `null` (ex. olivier). |
-| `Dim_Commune` | `code_insee`, `latitude` | `code_insee` en `VARCHAR(5)` (`utf8mb4_uca1400_ai_ci`, certains codes commencent par `0`). La latitude (en degrés décimaux, nord positif) sert au calcul de l'ET0. |
-| `Dim_Modele` | `id_modele` (`INT`), `nom_modele` | `id_modele` est en `INT` ; `nom_modele` porte le nom du modèle climatique. |
+| `Dim_Culture` | `id_culture` (`INT`), `code_culture` (`VARCHAR`), `nom_culture`, `t_base_c`, `plafond_gdd_c`, `gdd_maturite_cj`, `seuil_gel_c`, `seuil_stress_thermique_c`, `besoin_eau_mm` | `id_culture` est la clé primaire entière ; `code_culture` porte l'identifiant métier passé dans l'appel (`ble_tendre`, `mais_grain`, `tournesol`, `vigne`, `pomme_de_terre`, `olivier`). `plafond_gdd_c` vaut `30` pour le maïs et `null` pour les autres cultures. `gdd_maturite_cj` peut être `null` (ex. olivier). |
+| `Dim_Commune` | `code_insee`, `nom_commune`, `latitude`, `longitude` | `code_insee` en `VARCHAR(5)` (10 communes du périmètre MVP, certains codes commencent par `0`). La latitude (en degrés décimaux, nord positif) sert au calcul de l'ET0. |
+| `Dim_Modele` | `id_modele` (`INT`), `nom_modele` | `id_modele` est en `INT` ; `nom_modele` contient les 7 modèles climatiques de la Climate Change API d'Open-Meteo (`CMCC_CM2_VHR4`, `FGOALS_f3_H`, `HiRAM_SIT_HR`, `MRI_AGCM3_2_S`, `EC_Earth3P_HR`, `MPI_ESM1_2_XR`, `NICAM16_8S`). |
+| `Dim_Temps` | `id_temps` (`INT`), `horizon`, `annee_debut`, `annee_fin` | Contient les 4 horizons du projet : `reference` (`1991-2020`), `2030` (`2021-2030`), `2040` (`2031-2040`) et `2050` (`2041-2050`). |
 
-Identifiants des cultures : texte en minuscules, sans accent (`ble_tendre`, `mais_grain`, `tournesol`, `vigne`).
+Identifiants métier des cultures (`code_culture`) : texte en minuscules, sans accent (`ble_tendre`, `mais_grain`, `tournesol`, `vigne`, `pomme_de_terre`, `olivier`).
 
 ---
 
@@ -224,52 +226,50 @@ Si **l'API Open-Meteo** échoue (timeout, erreur HTTP), DEV n'appelle pas `calcu
 
 ### Granularité de `Fact_Indicateur`
 Conformément au schéma en étoile, **une ligne de `Fact_Indicateur` stocke le résultat agrégé (moyenne annuelle sur l'horizon) d'un indicateur**, et **non** des valeurs ou booléens journaliers.
+La clé primaire technique est `id_fait` (`AUTO_INCREMENT`). `id_session` est conservé comme colonne indexée (hors clé primaire) et l'unicité métier est assurée sur `(code_insee, id_culture, id_modele, id_temps, indicateur)`.
 
 | Colonne | Type SQL | Clé / Contrainte | Description |
 |---|---|---|---|
-| `id_session` | `VARCHAR(32)` | `PK` | Identifiant de session anonyme (cookie, toujours présent) |
+| `id_fait` | `INT` | `PK, AUTO_INCREMENT` | Identifiant unique du fait |
+| `id_session` | `VARCHAR(32)` | `INDEX (idx_fact_session)` | Identifiant de session anonyme (cookie, toujours présent) |
 | `id_utilisateur` | `VARCHAR(64)` | `NULL` | Identifiant utilisateur si connecté, sinon `NULL` |
-| `code_insee` | `VARCHAR(5)` | `PK, FK -> Dim_Commune(code_insee)` | Code INSEE de la commune (`utf8mb4_uca1400_ai_ci`) |
-| `id_culture` | `INT` | `PK, FK -> Dim_Culture(id_culture)` | Identifiant entier de la culture |
-| `horizon` | `VARCHAR(20)` | `PK` | `"2030"`, `"2040"`, `"2050"` ou `"reference"` |
-| `id_modele` | `INT` | `PK, FK -> Dim_Modele(id_modele)` | Identifiant entier du modèle climatique |
-| `indicateur` | `VARCHAR(30)` | `PK` | Nom de l'indicateur calculé |
-| `valeur` | `DECIMAL(10,2)` | `NULL` | Moyenne annuelle calculée (`NULL` pour `viabilite`) |
-| `unite` | `VARCHAR(15)` | `NULL` | Unité de mesure |
+| `code_insee` | `VARCHAR(5)` | `NOT NULL, FK -> Dim_Commune(code_insee)` | Code INSEE de la commune |
+| `id_culture` | `INT` | `NOT NULL, FK -> Dim_Culture(id_culture)` | Identifiant entier de la culture |
+| `id_modele` | `INT` | `NOT NULL, FK -> Dim_Modele(id_modele)` | Identifiant entier du modèle climatique |
+| `id_temps` | `INT` | `NOT NULL, FK -> Dim_Temps(id_temps)` | Identifiant de l'horizon temporel (`Dim_Temps`) |
+| `indicateur` | `VARCHAR(50)` | `NOT NULL` | Nom de l'indicateur calculé |
+| `valeur` | `DOUBLE` | `NULL` | Moyenne annuelle calculée (`NULL` pour `viabilite`) |
+| `unite` | `VARCHAR(20)` | `NULL` | Unité de mesure |
 | `verdict` | `VARCHAR(20)` | `NULL` | `"viable"`, `"a_risque"`, `"non_viable"` ou `NULL` |
 | `nb_annees` | `INT` | `NOT NULL` | Nombre d'années prises en compte |
 | `nb_jours_ignores` | `INT` | `NOT NULL` | Nombre de jours écartés (`null`) |
-| `date_calcul` | `DATETIME` | `NOT NULL` | Horodatage du calcul (traçabilité / purge RGPD) |
+| `date_calcul` | `DATETIME` | `NOT NULL DEFAULT CURRENT_TIMESTAMP` | Horodatage du calcul (traçabilité / purge RGPD) |
 
-### Enregistrement (Upsert)
-DEV enregistre chaque résultat retourné par DATA via la requête fournie par DATA (aucun doublon sur la clé primaire composite) :
+### Enregistrement (Transaction `DELETE` puis `INSERT`)
+Après calcul par DATA, l'enregistrement remplace la ligne existante pour la combinaison métier `(code_insee, id_culture, id_modele, id_temps, indicateur)` au sein d'une transaction afin d'éviter les doublons et de garantir l'atomicité (`ROLLBACK` en cas d'erreur) :
 
 ```sql
+START TRANSACTION;
+
+DELETE FROM Fact_Indicateur
+WHERE code_insee = :code_insee
+  AND id_culture = :id_culture
+  AND id_modele  = :id_modele
+  AND id_temps   = :id_temps
+  AND indicateur = :indicateur;
+
 INSERT INTO Fact_Indicateur (
-    id_session, id_utilisateur, code_insee, id_culture, horizon, id_modele,
-    indicateur, valeur, unite, verdict, nb_annees, nb_jours_ignores, date_calcul
+    id_session, id_utilisateur, code_insee, id_culture, id_modele,
+    id_temps, indicateur, valeur, unite, verdict,
+    nb_annees, nb_jours_ignores, date_calcul
 ) VALUES (
-    :id_session, :id_utilisateur, :code_insee, :id_culture, :horizon, :id_modele,
-    :indicateur, :valeur, :unite, :verdict, :nb_annees, :nb_jours_ignores, NOW()
-)
-ON DUPLICATE KEY UPDATE
-    id_utilisateur = VALUES(id_utilisateur),
-    valeur = VALUES(valeur),
-    unite = VALUES(unite),
-    verdict = VALUES(verdict),
-    nb_annees = VALUES(nb_annees),
-    nb_jours_ignores = VALUES(nb_jours_ignores),
-    date_calcul = NOW();
+    :id_session, :id_utilisateur, :code_insee, :id_culture, :id_modele,
+    :id_temps, :indicateur, :valeur, :unite, :verdict,
+    :nb_annees, :nb_jours_ignores, NOW()
+);
 
+COMMIT;
 ```
----
-
-### Effacement (Conformité RGPD)
-```sql
-DELETE FROM Fact_Indicateur WHERE id_session = :id_session;          -- bouton « réinitialiser mes données »
-DELETE FROM Fact_Indicateur WHERE id_utilisateur = :id_utilisateur;  -- suppression du compte utilisateur
-```
-
 ---
 
 ## Partie F — Jeu de tests de référence (résultats attendus calculés à la main)
