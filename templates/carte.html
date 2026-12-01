@@ -1,0 +1,55 @@
+{% extends "base.html" %}
+
+{% block titre %}Carte{% endblock %}
+
+{% block contenu %}
+    <h1>Quelles cultures resteront viables dans votre commune ?</h1>
+
+    <div class="carte-mise-en-page">
+
+        <form class="selection" method="get" action="{{ url_for('carte.index') }}">
+            <h2>Votre choix</h2>
+
+            <label for="code_insee">Commune</label>
+            <select id="code_insee" name="code_insee" required>
+                {% for valeur, texte in communes %}
+                    <option value="{{ valeur }}"
+                        {% if choix.code_insee == valeur %}selected{% endif %}>{{ texte }} ({{ valeur }})</option>
+                {% endfor %}
+            </select>
+
+            <label for="culture">Culture</label>
+            <select id="culture" name="culture" required>
+                {% for valeur, texte in cultures %}
+                    <option value="{{ valeur }}"
+                        {% if choix.culture == valeur %}selected{% endif %}>{{ texte }}</option>
+                {% endfor %}
+            </select>
+
+            <label for="horizon">Horizon</label>
+            <select id="horizon" name="horizon" required>
+                {% for valeur, texte in horizons %}
+                    <option value="{{ valeur }}"
+                        {% if choix.horizon == valeur %}selected{% endif %}>{{ texte }}</option>
+                {% endfor %}
+            </select>
+
+            <button type="submit">Voir les résultats</button>
+        </form>
+
+        <section id="resultat" class="resultat" aria-live="polite">
+            <h2>Résultats</h2>
+
+            {% if erreur %}
+                <p class="erreur" role="alert">{{ erreur }}</p>
+            {% elif selection_valide %}
+                <p>Calcul des indicateurs : bientôt disponible.</p>
+            {% else %}
+                <p>Choisissez une commune, une culture et un horizon.</p>
+            {% endif %}
+
+            <p class="source">Source des données : Open-Meteo (modèle {{ modele }}).</p>
+        </section>
+
+    </div>
+{% endblock %}

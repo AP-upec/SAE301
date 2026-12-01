@@ -3,6 +3,10 @@ import os
 from flask import Flask
 from config import Config
 from controllers.accueil import bp_accueil
+from controllers.carte import bp_carte
+from controllers.tableau import bp_tableau
+from controllers.aPropos import bp_apropos
+from controllers.connexion import bp_connexion
 
 app = Flask(__name__)
 app.config.from_object(Config)
@@ -17,5 +21,10 @@ def inject_base_url():
 
 # Enregistrement des contrôleurs (blueprints)
 app.register_blueprint(bp_accueil)
+app.register_blueprint(bp_carte)
+app.register_blueprint(bp_tableau)
+app.register_blueprint(bp_apropos)
+app.register_blueprint(bp_connexion)
+
 if __name__ == "__main__":
     app.run(debug=True)

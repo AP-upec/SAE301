@@ -1,0 +1,139 @@
+/* ===== Couleurs de Climature (maquettes) ===== */
+:root {
+    --jaune: #f2c230;        /* le soleil du logo */
+    --vert: #3a7d44;         /* les plantes, la terre */
+    --vert-clair: #e8f3e9;
+    --texte: #222222;
+    --fond: #fafaf5;
+}
+
+/* ===== Base ===== */
+* { box-sizing: border-box; }
+
+body {
+    margin: 0;
+    font-family: Arial, Helvetica, sans-serif;
+    color: var(--texte);
+    background: var(--fond);
+}
+
+main {
+    max-width: 1100px;
+    margin: 0 auto;
+    padding: 2rem 1rem;
+}
+
+/* ===== En-tête et menu ===== */
+header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 1rem 2rem;
+    background: var(--jaune);
+}
+
+.logo {
+    font-size: 1.5rem;
+    font-weight: bold;
+    color: var(--vert);
+    text-decoration: none;
+}
+
+nav a {
+    margin-left: 1.5rem;
+    color: var(--texte);
+    text-decoration: none;
+    font-weight: bold;
+}
+
+nav a:hover,
+nav a:focus {
+    color: var(--vert);
+    text-decoration: underline;
+}
+
+/* ===== Pied de page ===== */
+footer {
+    margin-top: 3rem;
+    padding: 1rem 2rem;
+    background: var(--vert);
+    color: white;
+    text-align: center;
+    font-size: 0.9rem;
+}
+
+footer a { color: white; }
+
+/* ===== Page Carte : formulaire + résultats ===== */
+.carte-mise-en-page {
+    display: grid;
+    grid-template-columns: 1fr 2fr;     /* formulaire à gauche, résultats à droite (2 fois plus large) */
+    gap: 2rem;
+    align-items: start;
+}
+
+.selection,
+.resultat {
+    background: white;
+    border-radius: 8px;
+    padding: 1.5rem;
+    box-shadow: 0 1px 4px rgba(0, 0, 0, 0.1);
+}
+
+.resultat {
+    border-left: 6px solid var(--vert);
+}
+
+.selection label {
+    display: block;
+    margin-top: 1rem;
+    margin-bottom: 0.3rem;
+    font-weight: bold;
+}
+
+.selection select {
+    width: 100%;
+    padding: 0.5rem;
+    font-size: 1rem;
+    border: 1px solid #999;
+    border-radius: 4px;
+}
+
+.selection button {
+    margin-top: 1.5rem;
+    width: 100%;
+    padding: 0.7rem;
+    font-size: 1rem;
+    font-weight: bold;
+    color: white;
+    background: var(--vert);
+    border: none;
+    border-radius: 4px;
+    cursor: pointer;
+}
+
+.selection button:hover,
+.selection button:focus {
+    background: #2c6034;
+}
+
+.source {
+    margin-top: 1.5rem;
+    font-size: 0.85rem;
+    color: #555;
+}
+
+/* Sur un écran étroit (téléphone) : une seule colonne, résultats sous le formulaire */
+@media (max-width: 700px) {
+    .carte-mise-en-page {
+        grid-template-columns: 1fr;
+    }
+}
+
+/* Message d'erreur (choix invalide, base indisponible) */
+.erreur {
+    padding: 0.8rem;
+    background: #fdecea;
+    border-left: 4px solid #c62828;
+    color: #8e1c1c;
+}

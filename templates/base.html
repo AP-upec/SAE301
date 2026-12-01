@@ -1,19 +1,29 @@
 <!DOCTYPE html>
 <html lang="fr">
-	<head>
-		<meta charset="UTF-8">
-		<title>SAE 3.01</title>
-		<link rel="stylesheet" href="css/design.css">
-    </head>
-    <body>
-		<header>
-		
-		</header>
-		<main>
-			<h1>Hello World!</h1>
-		</main>
-       	<footer>
-            <p>SAE3.01 · BUT Informatique · IUT Créteil-Vitry</p>
-		</footer> 
-    </body>
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>{% block titre %}{% endblock %} · Climature</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/design.css') }}">
+</head>
+<body>
+    <header>
+        <a class="logo" href="{{ url_for('accueil.index') }}">Climature</a>
+        <nav aria-label="Menu principal">
+            <a href="{{ url_for('carte.index') }}">Carte</a>
+            <a href="{{ url_for('tableau.index') }}">Tableau</a>
+            <a href="{{ url_for('apropos.index') }}">À propos</a>
+            <a href="{{ url_for('connexion.index') }}">Connexion</a>
+        </nav>
+    </header>
+
+    <main>
+        {% block contenu %}{% endblock %}
+    </main>
+
+    <footer>
+        <p>Données climatiques : <a href="https://open-meteo.com/">Open-Meteo</a></p>
+        <p>SAE3.01 · BUT Informatique · IUT Créteil-Vitry</p>
+    </footer>
+</body>
 </html>
