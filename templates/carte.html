@@ -3,6 +3,58 @@
 {% block titre %}Carte{% endblock %}
 
 {% block contenu %}
-    <h1>Carte</h1>
-    <p>Page en construction.</p>
+    {# Listes provisoires écrites en dur : elles seront lues dans la base à l'étape 8.
+       Les valeurs (1er élément) sont les identifiants EXACTS du contrat d'interface. #}
+    {% set communes = [("51454", "Reims (51)")] %}
+    {% set cultures = [("vigne", "Vigne"), ("mais_grain", "Maïs grain"),
+                       ("ble_tendre", "Blé tendre"), ("tournesol", "Tournesol"),
+                       ("pomme_de_terre", "Pomme de terre"), ("olivier", "Olivier")] %}
+    {% set horizons = [("reference", "Référence (1991-2020)"), ("2030", "2030"),
+                       ("2040", "2040"), ("2050", "2050")] %}
+
+    <h1>Quelles cultures resteront viables dans votre commune ?</h1>
+
+    <div class="carte-mise-en-page">
+
+        <form class="selection" method="get" action="{{ url_for('carte.index') }}">
+            <h2>Votre choix</h2>
+
+            <label for="code_insee">Commune</label>
+            <select id="code_insee" name="code_insee" required>
+                {% for valeur, texte in communes %}
+                    <option value="{{ valeur }}"
+                        {% if request.args.get('code_insee') == valeur %}selected{% endif %}>{{ texte }}</option>
+                {% endfor %}
+            </select>
+
+            <label for="culture">Culture</label>
+            <select id="culture" name="culture" required>
+                {% for valeur, texte in cultures %}
+                    <option value="{{ valeur }}"
+                        {% if request.args.get('culture') == valeur %}selected{% endif %}>{{ texte }}</option>
+                {% endfor %}
+            </select>
+
+            <label for="horizon">Horizon</label>
+            <select id="horizon" name="horizon" required>
+                {% for valeur, texte in horizons %}
+                    <option value="{{ valeur }}"
+                        {% if request.args.get('horizon') == valeur %}selected{% endif %}>{{ texte }}</option>
+                {% endfor %}
+            </select>
+
+            <button type="submit">Voir les résultats</button>
+        </form>
+
+        <section id="resultat" class="resultat" aria-live="polite">
+            <h2>Résultats</h2>
+            {% if request.args.get('culture') %}
+                <p>Calcul des indicateurs : bientôt disponible.</p>
+            {% else %}
+                <p>Choisissez une commune, une culture et un horizon.</p>
+            {% endif %}
+            <p class="source">Source des données : Open-Meteo (modèle MRI_AGCM3_2_S).</p>
+        </section>
+
+    </div>
 {% endblock %}

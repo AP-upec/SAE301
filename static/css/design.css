@@ -63,3 +63,69 @@ footer {
 }
 
 footer a { color: white; }
+
+/* ===== Page Carte : formulaire + résultats ===== */
+.carte-mise-en-page {
+    display: grid;
+    grid-template-columns: 1fr 2fr;     /* formulaire à gauche, résultats à droite (2 fois plus large) */
+    gap: 2rem;
+    align-items: start;
+}
+
+.selection,
+.resultat {
+    background: white;
+    border-radius: 8px;
+    padding: 1.5rem;
+    box-shadow: 0 1px 4px rgba(0, 0, 0, 0.1);
+}
+
+.resultat {
+    border-left: 6px solid var(--vert);
+}
+
+.selection label {
+    display: block;
+    margin-top: 1rem;
+    margin-bottom: 0.3rem;
+    font-weight: bold;
+}
+
+.selection select {
+    width: 100%;
+    padding: 0.5rem;
+    font-size: 1rem;
+    border: 1px solid #999;
+    border-radius: 4px;
+}
+
+.selection button {
+    margin-top: 1.5rem;
+    width: 100%;
+    padding: 0.7rem;
+    font-size: 1rem;
+    font-weight: bold;
+    color: white;
+    background: var(--vert);
+    border: none;
+    border-radius: 4px;
+    cursor: pointer;
+}
+
+.selection button:hover,
+.selection button:focus {
+    background: #2c6034;
+}
+
+.source {
+    margin-top: 1.5rem;
+    font-size: 0.85rem;
+    color: #555;
+}
+
+/* Sur un écran étroit (téléphone) : une seule colonne, résultats sous le formulaire */
+@media (max-width: 700px) {
+    .carte-mise-en-page {
+        grid-template-columns: 1fr;
+    }
+}
