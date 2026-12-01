@@ -129,3 +129,11 @@ footer a { color: white; }
         grid-template-columns: 1fr;
     }
 }
+
+/* Message d'erreur (choix invalide, base indisponible) */
+.erreur {
+    padding: 0.8rem;
+    background: #fdecea;
+    border-left: 4px solid #c62828;
+    color: #8e1c1c;
+}
