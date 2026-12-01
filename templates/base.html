@@ -7,23 +7,30 @@
     <link rel="stylesheet" href="{{ url_for('static', filename='css/design.css') }}">
 </head>
 <body>
-    <header>
-        <a class="logo" href="{{ url_for('accueil.index') }}">Climature</a>
-        <nav aria-label="Menu principal">
-            <a href="{{ url_for('carte.index') }}">Carte</a>
-            <a href="{{ url_for('tableau.index') }}">Tableau</a>
-            <a href="{{ url_for('apropos.index') }}">À propos</a>
-            <a href="{{ url_for('connexion.index') }}">Connexion</a>
+    <header class="entete">
+        <a class="logo" href="{{ url_for('accueil.index') }}">
+            Climature <span class="soleil" aria-hidden="true">☀</span>
+        </a>
+
+        {% set liens = [("carte.index", "Carte"), ("tableau.index", "Tableau"),
+                        ("apropos.index", "À propos"), ("connexion.index", "Connexion")] %}
+        <nav class="menu" aria-label="Menu principal">
+            {% for page, texte in liens %}
+                <a href="{{ url_for(page) }}"
+                   {% if request.endpoint == page %}class="actif" aria-current="page"{% endif %}>{{ texte }}</a>
+            {% endfor %}
         </nav>
     </header>
+
+    {% block bandeau %}{% endblock %}
 
     <main>
         {% block contenu %}{% endblock %}
     </main>
 
-    <footer>
-        <p>Données climatiques : <a href="https://open-meteo.com/">Open-Meteo</a></p>
-        <p>SAE3.01 · BUT Informatique · IUT Créteil-Vitry</p>
+    <footer class="pied">
+        <p>UPEC · IUT Créteil-Vitry · BUT Informatique · SAÉ 3.01</p>
+        <p>Source : <a href="https://open-meteo.com/">open-meteo.com</a></p>
     </footer>
 </body>
 </html>
