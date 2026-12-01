@@ -1,6 +1,6 @@
 """
 
-Tests du cache (plan de tests DEV, test 11 et cas limites). Lancer : python test_cache.py
+Tests du cache (plan de tests DEV, test 11 et cas limites). Lancer : python -m tests.test_cache.py
 
 """
 

@@ -2,7 +2,7 @@
 
 Tests du client API avec des réponses SIMULÉES (pas de réseau, pas de base).
 Correspond aux tests 3 à 11 du plan de tests de la conception DEV.
-Lancer : python test_client_api.py
+Lancer : python -m tests.test_client_api.py
 
 """
 

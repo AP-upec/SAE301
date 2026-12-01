@@ -2,6 +2,7 @@ import json
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlencode
 from urllib.request import urlopen
+from pathlib import Path
 
 # Échantillon : Reims, 7 jours, un seul modèle.
 # Format de sortie : partie A du contrat d'interface v1.3
@@ -70,7 +71,8 @@ for ligne in serie:
     if ligne["precip"] is not None and ligne["precip"] < 0:
         raise ValueError(f"Précipitation négative le {ligne['date']} (interdit par le contrat).")
 
-nom_fichier = f"serie_{CODE_INSEE}_{MODELE}.json"
+DOSSIER = Path(__file__).resolve().parent.parent / "echantillons"
+nom_fichier = DOSSIER / f"serie_{CODE_INSEE}_{MODELE}.json"
 with open(nom_fichier, "w", encoding="utf-8") as fichier:
     json.dump(serie, fichier, ensure_ascii=False, indent=2,
               allow_nan=False)

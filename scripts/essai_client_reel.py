@@ -1,7 +1,8 @@
-"""Essai du client API avec le VRAI réseau (Open-Meteo), sans la base de données.
-Sur ton PC, la base AlwaysData n'est pas joignable : on donne donc les coordonnées
-de Reims à la main. Mesure aussi la durée, pour vérifier le délai de 5 s.
-Lancer : python essai_client_reel.py"""
+"""
+
+Lancer : python -m tests.essai_client_reel.py
+
+"""
 import time
 from models.client_api import ClientAPIErreur, obtenir_serie
 
