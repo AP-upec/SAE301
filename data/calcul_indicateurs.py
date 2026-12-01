@@ -102,7 +102,13 @@ def calculer_indicateur(serie, id_culture, indicateur, horizon, modele, identite
     if dims is not None:
         return _calculer(serie, id_culture, indicateur, horizon, modele, identite, dims)
 
-    from acces_base import connecter, DimsBase      # importé ici : pas de pilote MySQL requis pour les tests sans base
+    # Importé ici : pas de pilote MySQL requis pour les tests sans base.
+    # Deux façons d'utiliser le module : dans un dossier-paquet de l'appli (from models.calcul_indicateurs import ...)
+    # ou à plat à côté des tests (import calcul_indicateurs).
+    try:
+        from .acces_base import connecter, DimsBase
+    except ImportError:
+        from acces_base import connecter, DimsBase
     connexion = connecter()
     try:
         return _calculer(serie, id_culture, indicateur, horizon, modele, identite, DimsBase(connexion))

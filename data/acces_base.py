@@ -121,4 +121,3 @@ class DimsBase:
         ligne = self._lire_une_ligne(
             f"SELECT 1 FROM Dim_Modele WHERE nom_modele = {self.marqueur} LIMIT 1", (nom_modele,))
         return ligne is not None
-    
