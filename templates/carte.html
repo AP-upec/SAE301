@@ -35,6 +35,7 @@
             </select>
 
             <button type="submit">Voir les résultats</button>
+            <p class="patience">Le premier calcul peut prendre une dizaine de secondes.</p>
         </form>
 
         <section id="resultat" class="resultat" aria-live="polite">
@@ -42,13 +43,47 @@
 
             {% if erreur %}
                 <p class="erreur" role="alert">{{ erreur }}</p>
-            {% elif selection_valide %}
-                <p>Calcul des indicateurs : bientôt disponible.</p>
+
+            {% elif resultats %}
+                {% set global = resultats | selectattr("indicateur", "equalto", "viabilite") | first %}
+                <div class="verdict-global verdict-{{ global.verdict or 'aucun' }}">
+                    Viabilité : <strong>{{ libelles_verdicts.get(global.verdict, "Non évaluable") }}</strong>
+                </div>
+                <p class="periode">
+                    Moyenne par an sur {{ global.periode }}, du 1<sup>er</sup> avril au 31 octobre
+                    ({{ global.nb_annees }} année(s) prise(s) en compte).
+                </p>
+
+                <table class="tableau-indicateurs">
+                    <caption>Détail des indicateurs</caption>
+                    <thead>
+                        <tr>
+                            <th scope="col">Indicateur</th>
+                            <th scope="col">Valeur moyenne par an</th>
+                            <th scope="col">Verdict</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for r in resultats if r.indicateur != "viabilite" %}
+                            <tr>
+                                <th scope="row">{{ libelles_indicateurs[r.indicateur] }}</th>
+                                <td>{{ "%.1f" | format(r.valeur) }} {{ r.unite }}</td>
+                                <td><span class="pastille verdict-{{ r.verdict or 'aucun' }}">
+                                    {{ libelles_verdicts.get(r.verdict, "Non évaluable") }}</span></td>
+                            </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+
+                {% if global.nb_jours_ignores %}
+                    <p class="note">{{ global.nb_jours_ignores }} jour(s) ignoré(s) pour cause de données manquantes.</p>
+                {% endif %}
+
             {% else %}
                 <p>Choisissez une commune, une culture et un horizon.</p>
             {% endif %}
 
-            <p class="source">Source des données : Open-Meteo (modèle {{ modele }}).</p>
+            <p class="source">Source des données : Open-Meteo (modèle {{ modele }}). Une projection n'est pas une prédiction.</p>
         </section>
 
     </div>
