@@ -3,20 +3,15 @@
 {% block titre %}Accueil{% endblock %}
 
 {% block contenu %}
-    <h2>Bienvenue !</h2>
-    <p>La base contient {{ regions|length }} régions et {{ professions|length }}
-    professions.</p>
-
-    <h3>Régions</h3>
-    <ul>
-        {% for region in regions %}
-            <li>{{ region.code }} – {{ region.libelle }}</li>
-        {% endfor %}
-    </ul>
-    <h3>Professions</h3>
-    <ul>
-        {% for prof in professions %}
-            <li>{{ prof.libelle }}</li>
-        {% endfor %}
-    </ul>
+    <h1>Bienvenue sur Climature</h1>
+    <p>
+        Comment le climat de votre commune va-t-il évoluer d'ici 2050,
+        et quelles cultures y resteront viables ?
+    </p>
+    <p>
+        Choisissez une commune, une culture et un horizon : Climature interroge
+        les projections climatiques et calcule des indicateurs agro-climatiques
+        (gel, degrés-jours, stress thermique, bilan hydrique).
+    </p>
+    <p><a href="{{ url_for('carte.index') }}">Commencer avec la carte</a></p>
 {% endblock %}
