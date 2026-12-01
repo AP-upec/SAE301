@@ -43,7 +43,7 @@ Utilisateur choisit : commune (code_insee) + culture + horizon
 
 ## Ce que le contrat suppose dans la base
 
-La base de données partagée est déployée sur **AlwaysData** (MySQL, base `sae_301`). Les valeurs de `Dim_Culture` sont strictement alignées avec le référentiel sourcé (instituts et dates de référence).
+La base de données partagée est déployée sur **AlwaysData** (MySQL). Les valeurs de `Dim_Culture` sont strictement alignées avec le référentiel sourcé (instituts et dates de référence).
 
 | Dimension | Colonnes utilisées | Remarque |
 |---|---|---|
@@ -221,6 +221,43 @@ Si le calcul ne peut pas aboutir, la fonction retourne un objet d'erreur normali
 Si **l'API Open-Meteo** échoue (timeout, erreur HTTP), DEV n'appelle pas `calculer_indicateur` et affiche « données indisponibles ».
 
 ---
+### Correspondance avec les clés techniques
+
+La fonction `calculer_indicateur()` manipule des identifiants métier sous forme de texte :
+
+- code_culture (ex. `"vigne"`)
+- modele (ex. `"MRI_AGCM3_2_S"`)
+- horizon (ex. `"2050"`)
+
+Le résultat retourné par DATA conserve ces identifiants métier afin de rester lisible et indépendant de la structure physique de la base.
+
+Avant l'enregistrement dans `Fact_Indicateur`, DEV effectue la résolution des clés techniques à partir des dimensions :
+
+| Identifiant métier | Clé technique |
+|-------------------|---------------|
+| code_culture | id_culture |
+| modele | id_modele |
+| horizon | id_temps |
+
+Cette résolution est réalisée en consultant :
+
+- `Dim_Culture`
+- `Dim_Modele`
+- `Dim_Temps`
+
+Ainsi :
+
+```text
+"vigne" → id_culture = 1
+"MRI_AGCM3_2_S" → id_modele = 3
+"2050" → id_temps = 4
+```
+
+(valeurs données à titre d'exemple)
+
+DATA manipule les identifiants métier ; DEV est responsable de la conversion vers les clés techniques nécessaires à l'enregistrement dans la base de données.
+
+---
 
 ## Partie E — Structure de `Fact_Indicateur`, identité RGPD et persistance
 
@@ -270,7 +307,6 @@ INSERT INTO Fact_Indicateur (
 
 COMMIT;
 ```
----
 
 ## Partie F — Jeu de tests de référence (résultats attendus calculés à la main)
 
