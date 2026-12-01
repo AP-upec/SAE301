@@ -1,73 +1,76 @@
 {% extends "base.html" %}
 
-{% block titre %}Calcul des indicateurs climatiques{% endblock %}
+{% block titre %}Climature — Calcul{% endblock %}
 
 {% block contenu %}
 <h2>Calcul des indicateurs climatiques</h2>
 
-<form id="form-calcul">
-    <div class="form-group">
-        <label for="commune">Commune</label>
-        <select id="commune" name="code_insee" required>
-            <option value="">— Choisir une commune —</option>
-            {% for c in communes %}
-            <option value="{{ c.code_insee }}">{{ c.nom }} ({{ c.code_insee }})</option>
-            {% endfor %}
-        </select>
-    </div>
+<div class="card">
+    <form id="form-calcul">
+        <div class="form-group">
+            <label for="commune">📍 Commune</label>
+            <select id="commune" name="code_insee" required>
+                <option value="">— Choisir une commune —</option>
+                {% for c in communes %}
+                <option value="{{ c.code_insee }}">{{ c.nom }} ({{ c.code_insee }})</option>
+                {% endfor %}
+            </select>
+        </div>
 
-    <div class="form-group">
-        <label for="culture">Culture</label>
-        <select id="culture" name="id_culture" required>
-            <option value="">— Choisir une culture —</option>
-            {% for c in cultures %}
-            <option value="{{ c.id_culture }}">{{ c.libelle }}</option>
-            {% endfor %}
-        </select>
-    </div>
+        <div class="form-group">
+            <label for="culture">🌾 Culture</label>
+            <select id="culture" name="id_culture" required>
+                <option value="">— Choisir une culture —</option>
+                {% for c in cultures %}
+                <option value="{{ c.id_culture }}">{{ c.libelle }}</option>
+                {% endfor %}
+            </select>
+        </div>
 
-    <div class="form-group">
-        <label for="indicateur">Indicateur</label>
-        <select id="indicateur" name="indicateur" required>
-            <option value="">— Choisir un indicateur —</option>
-            {% for ind in indicateurs %}
-            <option value="{{ ind }}">{{ ind | replace('_', ' ') | title }}</option>
-            {% endfor %}
-        </select>
-    </div>
+        <div class="form-group">
+            <label for="indicateur">🌡️ Indicateur</label>
+            <select id="indicateur" name="indicateur" required>
+                <option value="">— Choisir un indicateur —</option>
+                {% for ind in indicateurs %}
+                <option value="{{ ind }}">{{ ind | replace('_', ' ') | title }}</option>
+                {% endfor %}
+            </select>
+        </div>
 
-    <div class="form-group">
-        <label for="horizon">Horizon</label>
-        <select id="horizon" name="horizon" required>
-            <option value="">— Choisir un horizon —</option>
-            {% for h in horizons %}
-            {% if h == "reference" %}
-            <option value="{{ h }}">Référence (1991-2020)</option>
-            {% else %}
-            <option value="{{ h }}">{{ h }}</option>
-            {% endif %}
-            {% endfor %}
-        </select>
-    </div>
+        <div class="form-group">
+            <label for="horizon">📅 Horizon temporel</label>
+            <select id="horizon" name="horizon" required>
+                <option value="">— Choisir un horizon —</option>
+                {% for h in horizons %}
+                {% if h == "reference" %}
+                <option value="{{ h }}">Référence (1991-2020)</option>
+                {% else %}
+                <option value="{{ h }}">{{ h }}</option>
+                {% endif %}
+                {% endfor %}
+            </select>
+        </div>
 
-    <div class="form-group">
-        <label for="modele">Modèle climatique</label>
-        <select id="modele" name="modele" required>
-            <option value="">— Choisir un modèle —</option>
-            {% for m in modeles %}
-            <option value="{{ m }}">{{ m }}</option>
-            {% endfor %}
-        </select>
-    </div>
+        <div class="form-group">
+            <label for="modele">🌍 Modèle climatique</label>
+            <select id="modele" name="modele" required>
+                <option value="">— Choisir un modèle —</option>
+                {% for m in modeles %}
+                <option value="{{ m }}">{{ m }}</option>
+                {% endfor %}
+            </select>
+        </div>
 
-    <button type="submit">Calculer</button>
-</form>
+        <button type="submit">Calculer</button>
+    </form>
+</div>
 
-<div id="chargement" style="display:none;">Calcul en cours…</div>
+<div id="chargement" class="chargement" style="display:none;">Calcul en cours…</div>
 <div id="erreur" class="erreur" style="display:none;"></div>
+<div id="avertissement-db" class="alerte" style="display:none;"></div>
 
-<div id="resultat" style="display:none;">
-    <h3>Résultat</h3>
+<div id="resultat" class="card" style="display:none;">
+    <h3>📊 Résultat</h3>
     <table>
         <tr><td><strong>Indicateur</strong></td><td id="r-indicateur"></td></tr>
         <tr><td><strong>Valeur</strong></td><td id="r-valeur"></td></tr>
@@ -78,36 +81,41 @@
     </table>
 </div>
 
-<h3>Historique de la session</h3>
-<p><small>Session : {{ id_session }}</small></p>
-<button id="btn-effacer">Réinitialiser mes données</button>
+<div class="section">
+    <h3>📋 Historique de la session</h3>
+    <p><small>Session : {{ id_session }}</small></p>
+    {% if not historique_disponible %}
+    <p class="alerte">Historique indisponible : vérifie la configuration et l'accès à la base de données.</p>
+    {% endif %}
+    <button id="btn-effacer" class="btn btn-danger">Réinitialiser mes données</button>
 
-<table id="table-resultats">
-    <thead>
-        <tr>
-            <th>Indicateur</th>
-            <th>Culture</th>
-            <th>Horizon</th>
-            <th>Modèle</th>
-            <th>Valeur</th>
-            <th>Verdict</th>
-        </tr>
-    </thead>
-    <tbody>
-        {% for r in resultats %}
-        <tr>
-            <td>{{ r.indicateur }}</td>
-            <td>{{ r.id_culture }}</td>
-            <td>{{ r.horizon }}</td>
-            <td>{{ r.modele }}</td>
-            <td>{{ r.valeur }} {{ r.unite }}</td>
-            <td>{{ r.verdict }}</td>
-        </tr>
-        {% else %}
-        <tr><td colspan="6">Aucun résultat pour le moment.</td></tr>
-        {% endfor %}
-    </tbody>
-</table>
+    <table id="table-resultats">
+        <thead>
+            <tr>
+                <th>Indicateur</th>
+                <th>Culture</th>
+                <th>Horizon</th>
+                <th>Modèle</th>
+                <th>Valeur</th>
+                <th>Verdict</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for r in resultats %}
+            <tr>
+                <td>{{ r.indicateur }}</td>
+                <td>{{ r.nom_culture or r.id_culture }}</td>
+                <td>{{ r.horizon }}</td>
+                <td>{{ r.modele }}</td>
+                <td>{{ r.valeur }} {{ r.unite }}</td>
+                <td>{{ r.verdict }}</td>
+            </tr>
+            {% else %}
+            <tr><td colspan="6">Aucun résultat pour le moment.</td></tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</div>
 
 <script>
 document.getElementById('form-calcul').addEventListener('submit', function(e) {
@@ -123,6 +131,7 @@ document.getElementById('form-calcul').addEventListener('submit', function(e) {
 
     document.getElementById('chargement').style.display = 'block';
     document.getElementById('erreur').style.display = 'none';
+    document.getElementById('avertissement-db').style.display = 'none';
     document.getElementById('resultat').style.display = 'none';
 
     fetch('/api/calculer', {
@@ -146,6 +155,10 @@ document.getElementById('form-calcul').addEventListener('submit', function(e) {
         document.getElementById('r-nb-annees').textContent = data.nb_annees;
         document.getElementById('r-nb-ignores').textContent = data.nb_jours_ignores;
         document.getElementById('resultat').style.display = 'block';
+        if (!data.enregistre_en_base) {
+            document.getElementById('avertissement-db').textContent = 'Résultat calculé, mais non enregistré : vérifie la configuration et l’accès à la base de données.';
+            document.getElementById('avertissement-db').style.display = 'block';
+        }
 
         // Recharger l'historique
         loadResultats();
@@ -166,7 +179,10 @@ document.getElementById('btn-effacer').addEventListener('click', function() {
 
 function loadResultats() {
     fetch('/api/resultats')
-    .then(function(r) { return r.json(); })
+    .then(function(r) {
+        if (!r.ok) throw new Error('Historique indisponible');
+        return r.json();
+    })
     .then(function(resultats) {
         var tbody = document.querySelector('#table-resultats tbody');
         if (resultats.length === 0) {
@@ -176,27 +192,27 @@ function loadResultats() {
         tbody.innerHTML = '';
         resultats.forEach(function(r) {
             var tr = document.createElement('tr');
-            tr.innerHTML = '<td>' + r.indicateur + '</td>' +
-                '<td>' + r.id_culture + '</td>' +
-                '<td>' + r.horizon + '</td>' +
-                '<td>' + r.modele + '</td>' +
-                '<td>' + (r.valeur !== null ? r.valeur + ' ' + r.unite : 'N/A') + '</td>' +
-                '<td>' + (r.verdict || 'N/A') + '</td>';
+            var valeurs = [
+                r.indicateur,
+                r.nom_culture || r.id_culture,
+                r.horizon,
+                r.modele,
+                r.valeur !== null ? r.valeur + ' ' + r.unite : 'N/A',
+                r.verdict || 'N/A'
+            ];
+            valeurs.forEach(function(valeur) {
+                var cellule = document.createElement('td');
+                cellule.textContent = valeur == null ? '' : valeur;
+                tr.appendChild(cellule);
+            });
             tbody.appendChild(tr);
         });
+    })
+    .catch(function() {
+        var tbody = document.querySelector('#table-resultats tbody');
+        tbody.innerHTML = '<tr><td colspan="6">Historique indisponible : vérifie l’accès à la base de données.</td></tr>';
     });
 }
 </script>
 
-<style>
-.form-group { margin-bottom: 15px; }
-.form-group label { display: block; margin-bottom: 5px; font-weight: bold; }
-.form-group select { width: 100%; max-width: 400px; padding: 8px; }
-button { padding: 10px 20px; background: #007bff; color: white; border: none; cursor: pointer; border-radius: 4px; }
-button:hover { background: #0056b3; }
-.erreur { color: #721c24; background: #f8d7da; padding: 10px; border: 1px solid #f5c6cb; margin: 10px 0; border-radius: 4px; }
-table { width: 100%; border-collapse: collapse; margin: 10px 0; }
-th, td { border: 1px solid #ddd; padding: 8px; text-align: left; }
-th { background: #f2f2f2; }
-</style>
 {% endblock %}

@@ -1,22 +1,52 @@
 {% extends "base.html" %}
 
-{% block titre %}Accueil{% endblock %}
+{% block titre %}Climature — Accueil{% endblock %}
 
 {% block contenu %}
-    <h2>Bienvenue !</h2>
-    <p>La base contient {{ regions|length }} régions et {{ professions|length }}
-    professions.</p>
+<div class="hero">
+    <h1>Climature ☀️</h1>
+    <p>Exploration agro-climatique de vos territoires</p>
+    <p>Comprenez le climat pour éclairer les décisions de demain.</p>
+    <a href="{{ BASE_URL }}/calcul" class="btn">Commencer un calcul</a>
+</div>
 
-    <h3>Régions</h3>
-    <ul>
-        {% for region in regions %}
-            <li>{{ region.code }} – {{ region.libelle }}</li>
-        {% endfor %}
-    </ul>
-    <h3>Professions</h3>
-    <ul>
-        {% for prof in professions %}
-            <li>{{ prof.libelle }}</li>
-        {% endfor %}
-    </ul>
+<div class="section">
+    <h2>Les 3 modules majeurs de Climature</h2>
+    <div class="card-grid">
+        <div class="card">
+            <h3>🌡️ Indicateurs climatiques</h3>
+            <p>Calculez les indicateurs climatiques (gel, GDD, stress thermique, bilan hydrique) pour une culture et une commune.</p>
+        </div>
+        <div class="card">
+            <h3>📊 Visualisation des données</h3>
+            <p>Explorez les données climatiques sous forme de graphiques, tableaux et cartes interactives.</p>
+        </div>
+        <div class="card">
+            <h3>🗺️ Cartographie</h3>
+            <p>Visualisez l'impact du changement climatique sur les zones de culture à travers la France.</p>
+        </div>
+    </div>
+</div>
+
+<div class="section">
+    <h2>Pour qui est pensé Climature ?</h2>
+    <div class="card-grid">
+        <div class="card">
+            <h3>🌾 Agriculteurs</h3>
+            <p>Anticipez les risques climatiques et adaptez vos pratiques culturales.</p>
+        </div>
+        <div class="card">
+            <h3>🏛️ Collectivités</h3>
+            <p>Planifiez l'aménagement du territoire en fonction des projections climatiques.</p>
+        </div>
+        <div class="card">
+            <h3>🔬 Chercheurs</h3>
+            <p>Accédez aux données climatiques et aux indicateurs pour vos études.</p>
+        </div>
+        <div class="card">
+            <h3>🎓 Étudiants</h3>
+            <p>Apprenez et comprenez les enjeux du changement climatique sur l'agriculture.</p>
+        </div>
+    </div>
+</div>
 {% endblock %}

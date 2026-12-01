@@ -9,6 +9,41 @@ from sqlalchemy import text
 from models.db import Session
 
 
+def _resoudre_dimensions(session, resultat: dict):
+    """Résout les clés de dimensions à partir du modèle et de la période."""
+    try:
+        annee_debut, annee_fin = (
+            int(annee) for annee in resultat["periode"].split("-", 1)
+        )
+    except (KeyError, TypeError, ValueError):
+        return None
+
+    params = {
+        "modele": resultat["modele"],
+        "annee_debut": annee_debut,
+        "annee_fin": annee_fin,
+    }
+    dimensions = session.execute(text("""
+        SELECT dm.id_modele, dt.id_temps
+        FROM Dim_Modele AS dm
+        JOIN Dim_Temps AS dt
+          ON dt.annee_debut = :annee_debut AND dt.annee_fin = :annee_fin
+        WHERE dm.nom_modele = :modele
+    """), params).first()
+    if dimensions:
+        return dimensions
+
+    # La dimension déployée contient une ligne par année, pas par période.
+    return session.execute(text("""
+        SELECT dm.id_modele, dt.id_temps
+        FROM Dim_Modele AS dm
+        JOIN Dim_Temps AS dt ON dt.annee_fin = :annee_fin
+        WHERE dm.nom_modele = :modele
+        ORDER BY dt.id_temps
+        LIMIT 1
+    """), params).first()
+
+
 def enregistrer_resultat(resultat: dict) -> bool:
     """
     Enregistre un résultat d'indicateur dans Fact_Indicateur.
@@ -18,12 +53,16 @@ def enregistrer_resultat(resultat: dict) -> bool:
     """
     session = Session()
     try:
+        dimensions = _resoudre_dimensions(session, resultat)
+        if not dimensions:
+            return False
+
         stmt = text("""
             INSERT INTO Fact_Indicateur (
-                id_session, id_utilisateur, code_insee, id_culture, horizon, modele,
+                id_session, id_utilisateur, code_insee, id_culture, id_modele, id_temps,
                 indicateur, valeur, unite, verdict, nb_annees, nb_jours_ignores, date_calcul
             ) VALUES (
-                :id_session, :id_utilisateur, :code_insee, :id_culture, :horizon, :modele,
+                :id_session, :id_utilisateur, :code_insee, :id_culture, :id_modele, :id_temps,
                 :indicateur, :valeur, :unite, :verdict, :nb_annees, :nb_jours_ignores, NOW()
             )
             ON DUPLICATE KEY UPDATE
@@ -40,8 +79,8 @@ def enregistrer_resultat(resultat: dict) -> bool:
             "id_utilisateur": resultat.get("id_utilisateur"),
             "code_insee": resultat["code_insee"],
             "id_culture": resultat["id_culture"],
-            "horizon": resultat["horizon"],
-            "modele": resultat["modele"],
+            "id_modele": dimensions[0],
+            "id_temps": dimensions[1],
             "indicateur": resultat["indicateur"],
             "valeur": resultat.get("valeur"),
             "unite": resultat.get("unite"),
@@ -99,11 +138,15 @@ def get_resultats_session(id_session: str) -> list:
     session = Session()
     try:
         stmt = text("""
-            SELECT id_session, id_utilisateur, code_insee, id_culture, horizon, modele,
-                   indicateur, valeur, unite, verdict, nb_annees, nb_jours_ignores, date_calcul
-            FROM Fact_Indicateur
-            WHERE id_session = :id_session
-            ORDER BY indicateur, horizon, modele
+            SELECT f.id_session, f.id_utilisateur, f.code_insee, f.id_culture,
+                   c.nom_culture, t.annee_fin, m.nom_modele, f.indicateur, f.valeur,
+                   f.unite, f.verdict, f.nb_annees, f.nb_jours_ignores, f.date_calcul
+            FROM Fact_Indicateur AS f
+            LEFT JOIN Dim_Culture AS c ON c.id_culture = f.id_culture
+            LEFT JOIN Dim_Temps AS t ON t.id_temps = f.id_temps
+            LEFT JOIN Dim_Modele AS m ON m.id_modele = f.id_modele
+            WHERE f.id_session = :id_session
+            ORDER BY f.indicateur, t.annee_fin, m.nom_modele
         """)
         rows = session.execute(stmt, {"id_session": id_session}).fetchall()
         results = []
@@ -113,15 +156,16 @@ def get_resultats_session(id_session: str) -> list:
                 "id_utilisateur": row[1],
                 "code_insee": row[2],
                 "id_culture": row[3],
-                "horizon": row[4],
-                "modele": row[5],
-                "indicateur": row[6],
-                "valeur": float(row[7]) if row[7] is not None else None,
-                "unite": row[8],
-                "verdict": row[9],
-                "nb_annees": row[10],
-                "nb_jours_ignores": row[11],
-                "date_calcul": row[12],
+                "nom_culture": row[4],
+                "horizon": "reference" if row[5] == 2020 else str(row[5]),
+                "modele": row[6],
+                "indicateur": row[7],
+                "valeur": float(row[8]) if row[8] is not None else None,
+                "unite": row[9],
+                "verdict": row[10],
+                "nb_annees": row[11],
+                "nb_jours_ignores": row[12],
+                "date_calcul": row[13],
             })
         return results
     finally:

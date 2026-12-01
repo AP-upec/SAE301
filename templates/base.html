@@ -2,18 +2,31 @@
 <html lang="fr">
 	<head>
 		<meta charset="UTF-8">
-		<title>SAE 3.01</title>
-		<link rel="stylesheet" href="css/design.css">
+		<meta name="viewport" content="width=device-width, initial-scale=1.0">
+		<title>{% block titre %}Climature{% endblock %}</title>
+		<link rel="stylesheet" href="{{ BASE_URL }}/static/css/design.css">
     </head>
     <body>
 		<header>
-		
+			<a href="{{ BASE_URL }}/" class="logo">
+				<span class="soleil">☀️</span>
+				<span>Climature</span>
+			</a>
 		</header>
+		<nav>
+			<a href="{{ BASE_URL }}/">Accueil</a>
+			<a href="{{ BASE_URL }}/calcul">Calcul</a>
+		</nav>
 		<main>
-			<h1>Hello World!</h1>
+			{% block contenu %}{% endblock %}
 		</main>
-       	<footer>
-            <p>SAE3.01 · BUT Informatique · IUT Créteil-Vitry</p>
-		</footer> 
+		<footer>
+			<p>Climature · Exploration agro-climatique de vos territoires</p>
+			<p>SAE 3.01 · BUT Informatique · IUT Créteil-Vitry</p>
+			<div class="partenaires">
+				<span>IUT Créteil-Vitry</span>
+				<span>BUT Informatique</span>
+			</div>
+		</footer>
     </body>
 </html>

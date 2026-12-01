@@ -29,6 +29,57 @@ INDICATEURS = ("jours_gel", "gdd", "stress_thermique", "bilan_hydrique", "viabil
 FENETRE_DEBUT = (4, 1)    # mois, jour
 FENETRE_FIN = (10, 31)    # mois, jour
 
+# Seuils par défaut quand la base MySQL n'est pas disponible
+# Sources : INRAE, DRIAS, littérature scientifique
+CULTURES_SEUILS = {
+    "vigne": {
+        "id_culture": "vigne",
+        "t_base_c": 10.0,
+        "plafond_gdd_c": None,
+        "gdd_maturite_cj": 2500.0,
+        "seuil_gel_c": -2.0,
+        "seuil_stress_thermique_c": 35.0,
+        "besoin_eau_mm": 400.0,
+    },
+    "mais_grain": {
+        "id_culture": "mais_grain",
+        "t_base_c": 6.0,
+        "plafond_gdd_c": 30.0,
+        "gdd_maturite_cj": 2500.0,
+        "seuil_gel_c": 0.0,
+        "seuil_stress_thermique_c": 35.0,
+        "besoin_eau_mm": 500.0,
+    },
+    "tournesol": {
+        "id_culture": "tournesol",
+        "t_base_c": 4.0,
+        "plafond_gdd_c": None,
+        "gdd_maturite_cj": 2200.0,
+        "seuil_gel_c": -2.0,
+        "seuil_stress_thermique_c": 35.0,
+        "besoin_eau_mm": 450.0,
+    },
+    "ble_tendre": {
+        "id_culture": "ble_tendre",
+        "t_base_c": 4.0,
+        "plafond_gdd_c": None,
+        "gdd_maturite_cj": 1800.0,
+        "seuil_gel_c": -2.0,
+        "seuil_stress_thermique_c": 32.0,
+        "besoin_eau_mm": 400.0,
+    },
+}
+
+# Latitudes par défaut quand la base MySQL n'est pas disponible
+COMMUNES_LATITUDE = {
+    "51454": 49.2583,   # Reims
+    "75056": 48.8566,   # Paris
+    "69123": 45.7640,   # Lyon
+    "33063": 44.8378,   # Bordeaux
+    "13055": 43.2965,   # Marseille
+    "34172": 43.6108,   # Montpellier
+}
+
 
 def _erreur(code: str, message: str) -> dict:
     """Retourne un objet d'erreur normalisé (partie D)."""
@@ -88,41 +139,56 @@ def _et0_hargreaves_samani(t_min: float, t_max: float, latitude: float, jour_jul
 
 
 def _lire_culture(id_culture: str) -> dict | None:
-    """Lit les seuils d'une culture dans Dim_Culture."""
-    session = Session()
+    """Lit les seuils d'une culture dans Dim_Culture, ou utilise les données par défaut."""
+    # Essayer la base d'abord
     try:
-        stmt = text("""
-            SELECT id_culture, t_base_c, plafond_gdd_c, gdd_maturite_cj,
-                   seuil_gel_c, seuil_stress_thermique_c, besoin_eau_mm
-            FROM Dim_Culture WHERE id_culture = :id
-        """)
-        row = session.execute(stmt, {"id": id_culture}).first()
-        if not row:
-            return None
-        return {
-            "id_culture": row[0],
-            "t_base_c": row[1],
-            "plafond_gdd_c": row[2],
-            "gdd_maturite_cj": row[3],
-            "seuil_gel_c": row[4],
-            "seuil_stress_thermique_c": row[5],
-            "besoin_eau_mm": row[6],
-        }
-    finally:
-        session.close()
+        session = Session()
+        try:
+            stmt = text("""
+                SELECT id_culture, t_base_c, plafond_gdd_c, gdd_maturite_cj,
+                       seuil_gel_c, seuil_stress_thermique_c, besoin_eau_mm
+                FROM Dim_Culture WHERE id_culture = :id
+            """)
+            row = session.execute(stmt, {"id": id_culture}).first()
+            if row:
+                return {
+                    "id_culture": row[0],
+                    "t_base_c": row[1],
+                    "plafond_gdd_c": row[2],
+                    "gdd_maturite_cj": row[3],
+                    "seuil_gel_c": row[4],
+                    "seuil_stress_thermique_c": row[5],
+                    "besoin_eau_mm": row[6],
+                }
+        finally:
+            session.close()
+    except Exception:
+        pass
+
+    # Tomber sur les données par défaut
+    return CULTURES_SEUILS.get(str(id_culture))
 
 
 def _lire_commune(code_insee: str) -> dict | None:
-    """Lit la latitude d'une commune dans Dim_Commune."""
-    session = Session()
+    """Lit la latitude d'une commune dans Dim_Commune, ou utilise les données par défaut."""
+    # Essayer la base d'abord
     try:
-        stmt = text("SELECT code_insee, latitude FROM Dim_Commune WHERE code_insee = :code")
-        row = session.execute(stmt, {"code": code_insee}).first()
-        if not row:
-            return None
-        return {"code_insee": row[0], "latitude": row[1]}
-    finally:
-        session.close()
+        session = Session()
+        try:
+            stmt = text("SELECT code_insee, latitude FROM Dim_Commune WHERE code_insee = :code")
+            row = session.execute(stmt, {"code": code_insee}).first()
+            if row:
+                return {"code_insee": row[0], "latitude": row[1]}
+        finally:
+            session.close()
+    except Exception:
+        pass
+
+    # Tomber sur les données par défaut
+    lat = COMMUNES_LATITUDE.get(code_insee)
+    if lat is not None:
+        return {"code_insee": code_insee, "latitude": lat}
+    return None
 
 
 def _verdict_jours_gel(valeur: float) -> str:

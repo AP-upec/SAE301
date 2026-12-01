@@ -17,29 +17,70 @@ bp_calcul = Blueprint("calcul", __name__)
 
 def _get_id_session() -> str:
     """Obtient ou crée un identifiant de session anonyme."""
-    if "id_session" not in flask_session:
-        flask_session["id_session"] = str(uuid.uuid4())
-    return flask_session["id_session"]
+    try:
+        id_session = uuid.UUID(flask_session.get("id_session")).hex
+    except (AttributeError, TypeError, ValueError):
+        id_session = uuid.uuid4().hex
+    flask_session["id_session"] = id_session
+    return id_session
+
+
+# Données par défaut quand la base n'est pas disponible
+CULTURES_PAR_DEFAUT = [
+    {"id_culture": "vigne", "libelle": "Vigne"},
+    {"id_culture": "mais_grain", "libelle": "Maïs grain"},
+    {"id_culture": "tournesol", "libelle": "Tournesol"},
+    {"id_culture": "ble_tendre", "libelle": "Blé tendre"},
+]
+
+COMMUNES_PAR_DEFAUT = [
+    {"code_insee": "51454", "nom": "Reims", "latitude": 49.2583, "longitude": 4.0317},
+    {"code_insee": "75056", "nom": "Paris", "latitude": 48.8566, "longitude": 2.3522},
+    {"code_insee": "69123", "nom": "Lyon", "latitude": 45.7640, "longitude": 4.8357},
+    {"code_insee": "33063", "nom": "Bordeaux", "latitude": 44.8378, "longitude": -0.5792},
+    {"code_insee": "13055", "nom": "Marseille", "latitude": 43.2965, "longitude": 5.3698},
+    {"code_insee": "34172", "nom": "Montpellier", "latitude": 43.6108, "longitude": 3.8767},
+]
 
 
 def _lire_cultures() -> list:
-    """Récupère la liste des cultures depuis Dim_Culture."""
     db_session = Session()
     try:
-        stmt = text("SELECT id_culture, libelle FROM Dim_Culture ORDER BY libelle")
+        stmt = text("SELECT id_culture, nom_culture FROM Dim_Culture ORDER BY nom_culture")
         rows = db_session.execute(stmt).fetchall()
         return [{"id_culture": r[0], "libelle": r[1]} for r in rows]
+    except Exception:
+        return CULTURES_PAR_DEFAUT.copy()
     finally:
         db_session.close()
 
 
 def _lire_communes() -> list:
-    """Récupère la liste des communes depuis Dim_Commune."""
     db_session = Session()
     try:
-        stmt = text("SELECT code_insee, nom, latitude FROM Dim_Commune ORDER BY nom")
+        stmt = text(
+            "SELECT code_insee, nom_commune, latitude, longitude "
+            "FROM Dim_Commune ORDER BY nom_commune"
+        )
         rows = db_session.execute(stmt).fetchall()
-        return [{"code_insee": r[0], "nom": r[1], "latitude": r[2]} for r in rows]
+        return [
+            {"code_insee": r[0], "nom": r[1], "latitude": r[2], "longitude": r[3]}
+            for r in rows
+        ]
+    except Exception:
+        return COMMUNES_PAR_DEFAUT.copy()
+    finally:
+        db_session.close()
+
+
+def _lire_modeles() -> list:
+    db_session = Session()
+    try:
+        stmt = text("SELECT nom_modele FROM Dim_Modele ORDER BY nom_modele")
+        rows = db_session.execute(stmt).fetchall()
+        return [r[0] for r in rows] or get_modeles()
+    except Exception:
+        return get_modeles()
     finally:
         db_session.close()
 
@@ -49,11 +90,15 @@ def page_calcul():
     """Page principale de calcul des indicateurs."""
     cultures = _lire_cultures()
     communes = _lire_communes()
-    modeles = get_modeles()
+    modeles = _lire_modeles()
     id_session = _get_id_session()
+    historique_disponible = True
 
-    # Récupérer les résultats déjà calculés pour cette session
-    resultats = get_resultats_session(id_session)
+    try:
+        resultats = get_resultats_session(id_session)
+    except Exception:
+        resultats = []
+        historique_disponible = False
 
     return render_template(
         "calcul.html",
@@ -64,6 +109,7 @@ def page_calcul():
         indicateurs=list(INDICATEURS),
         resultats=resultats,
         id_session=id_session,
+        historique_disponible=historique_disponible,
     )
 
 
@@ -72,7 +118,7 @@ def api_calculer():
     """
     Endpoint API pour calculer un indicateur.
 
-    Body JSON attendu :
+    Body JSON attendu, ex :
     {
         "code_insee": "51454",
         "id_culture": "vigne",
@@ -93,19 +139,34 @@ def api_calculer():
 
     id_session = _get_id_session()
 
-    # Récupérer la latitude de la commune
+    # Récupérer la latitude et longitude de la commune
+    # D'abord essayer la base, puis les données par défaut
+    latitude = None
+    longitude = None
     db_session = Session()
     try:
-        stmt = text("SELECT latitude FROM Dim_Commune WHERE code_insee = :code")
+        stmt = text(
+            "SELECT latitude, longitude FROM Dim_Commune WHERE code_insee = :code"
+        )
         row = db_session.execute(stmt, {"code": code_insee}).first()
-        if not row:
-            return jsonify({"erreur": "COMMUNE_INCONNUE", "message": f"Commune '{code_insee}' introuvable."}), 404
-        latitude = row[0]
+        if row:
+            latitude = row[0]
+            longitude = row[1]
+    except Exception:
+        pass
     finally:
         db_session.close()
 
-    # Longitude par défaut (à affiner si disponible dans Dim_Commune)
-    longitude = 2.5479
+    # Si pas trouvé en base, chercher dans les données par défaut
+    if latitude is None:
+        for comm in COMMUNES_PAR_DEFAUT:
+            if comm["code_insee"] == code_insee:
+                latitude = comm["latitude"]
+                longitude = comm["longitude"]
+                break
+
+    if latitude is None:
+        return jsonify({"erreur": "COMMUNE_INCONNUE", "message": f"Commune '{code_insee}' introuvable."}), 404
 
     # Récupérer la période de l'horizon
     if horizon not in HORIZON_PERIODE:
@@ -138,7 +199,7 @@ def api_calculer():
         return jsonify(resultat), code
 
     # Enregistrer le résultat
-    enregistrer_resultat(resultat)
+    resultat["enregistre_en_base"] = enregistrer_resultat(resultat)
 
     return jsonify(resultat), 200
 
@@ -147,7 +208,13 @@ def api_calculer():
 def api_resultats():
     """Récupère les résultats d'une session."""
     id_session = _get_id_session()
-    resultats = get_resultats_session(id_session)
+    try:
+        resultats = get_resultats_session(id_session)
+    except Exception:
+        return jsonify({
+            "erreur": "BASE_INDISPONIBLE",
+            "message": "Impossible de charger l'historique depuis la base de données.",
+        }), 503
     return jsonify(resultats), 200
 
 
