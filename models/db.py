@@ -9,13 +9,10 @@ engine = create_engine(Config.db_url(), pool_recycle=3600)
 # Fabrique de sessions ; chaque requête HTTP utilisera sa propre session
 Session = sessionmaker(bind=engine)
 
-
-<<<<<<< HEAD
 # ----------------------------------------------------------------------------
 # Fonctions fournies par le pôle DATA (branche sql-data), utilisées par data/chaine.py
 # ----------------------------------------------------------------------------
-=======
->>>>>>> sql-data
+
 def get_ids_dimensions(session, *, code_culture: str, nom_modele: str, horizon: str) -> tuple[int, int, int]:
     """Récupère (id_culture, id_modele, id_temps) depuis les tables de dimension."""
     id_culture = session.execute(
