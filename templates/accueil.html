@@ -2,16 +2,69 @@
 
 {% block titre %}Accueil{% endblock %}
 
+{% block bandeau %}
+    <section class="bandeau">
+        <p class="badge"><span aria-hidden="true">🌲</span> SAE 3.01 - Climat &amp; Cultures</p>
+        <h1>Exploration agro-climatique<br>de vos territoires</h1>
+        <p>
+            Comment le climat de votre commune va-t-il évoluer d'ici 2050, et quelles cultures
+            y resteront viables ? Climature s'adresse aux <strong>agriculteurs</strong>,
+            <strong>collectivités</strong>, <strong>coopératives</strong> et <strong>citoyens</strong>.
+        </p>
+    </section>
+{% endblock %}
+
 {% block contenu %}
-    <h1>Bienvenue sur Climature</h1>
-    <p>
-        Comment le climat de votre commune va-t-il évoluer d'ici 2050,
-        et quelles cultures y resteront viables ?
-    </p>
-    <p>
-        Choisissez une commune, une culture et un horizon : Climature interroge
-        les projections climatiques et calcule des indicateurs agro-climatiques
-        (gel, degrés-jours, stress thermique, bilan hydrique).
-    </p>
-    <p><a href="{{ url_for('carte.index') }}">Commencer avec la carte</a></p>
+    <section class="section">
+        <p class="surtitre">Explorer les fonctionnalités</p>
+        <h2>Les modules de Climature</h2>
+        <p class="sous-titre">Des outils pour analyser les projections climatiques d'Open-Meteo</p>
+
+        <div class="grille">
+            <article class="module">
+                <h3>1. La carte et le verdict de viabilité</h3>
+                <p>
+                    Choisissez une commune, une culture et un horizon (2030, 2040, 2050) :
+                    Climature calcule les indicateurs agro-climatiques et indique si la culture
+                    reste viable, à risque ou non viable.
+                </p>
+                <a class="bouton" href="{{ url_for('carte.index') }}">Ouvrir la carte</a>
+            </article>
+
+            <article class="module">
+                <h3>2. Le tableau des résultats</h3>
+                <p>
+                    Consultez les résultats des indicateurs (jours de gel, degrés-jours,
+                    stress thermique, bilan hydrique), filtrez-les par horizon et par culture,
+                    et exportez-les au format CSV.
+                </p>
+                <a class="bouton" href="{{ url_for('tableau.index') }}">Consulter le tableau</a>
+            </article>
+        </div>
+    </section>
+
+    <section class="section">
+        <p class="surtitre">Adapté à vos besoins</p>
+        <h2>Pour qui est pensé Climature ?</h2>
+        <p class="sous-titre">Une interface conçue pour chaque acteur du monde rural et des territoires</p>
+
+        <div class="grille">
+            <article class="public">
+                <h3>Agriculteurs</h3>
+                <p>Choisir quoi planter et où, anticiper le gel, la chaleur et le manque d'eau.</p>
+            </article>
+            <article class="public">
+                <h3>Collectivités</h3>
+                <p>Adapter le territoire et gérer la ressource en eau des communes.</p>
+            </article>
+            <article class="public">
+                <h3>Coopératives</h3>
+                <p>Orienter les filières et conseiller les adhérents sur les cultures d'avenir.</p>
+            </article>
+            <article class="public">
+                <h3>Citoyens &amp; invités</h3>
+                <p>Comprendre l'effet du changement climatique sur l'agriculture de sa région.</p>
+            </article>
+        </div>
+    </section>
 {% endblock %}

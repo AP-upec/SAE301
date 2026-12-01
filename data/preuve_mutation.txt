@@ -1,0 +1,33 @@
+PREUVE DE MUTATION — 01/12/2026 16:13:48
+On casse volontairement une règle du module ; les tests doivent échouer (code de sortie 1).
+
+Module d'origine (sans rien casser) : code de sortie 0  ->  OK, tous les tests passent
+
+ 1. jours_gel : « < seuil » devient « <= seuil »  (journée pile au seuil)
+    détectée : code de sortie 1, 2 test(s) en échec
+ 2. stress_thermique : « > seuil » devient « >= seuil »  (journée pile au seuil)
+    détectée : code de sortie 1, 2 test(s) en échec
+ 3. gdd : le plafond du maïs n'est plus appliqué
+    détectée : code de sortie 1, 2 test(s) en échec
+ 4. gdd : un jour négatif n'est plus ramené à 0
+    détectée : code de sortie 1, 3 test(s) en échec
+ 5. moyenne : on ne divise plus par le nombre d'années
+    détectée : code de sortie 1, 4 test(s) en échec
+ 6. nb_annees : on compte aussi les années sans jour valide
+    détectée : code de sortie 1, 2 test(s) en échec
+ 7. fenêtre : elle commence le 2 avril au lieu du 1er
+    détectée : code de sortie 1, 2 test(s) en échec
+ 8. valeurs manquantes : le seuil de 50 % passe à 40 %
+    détectée : code de sortie 1, 2 test(s) en échec
+ 9. valeur aberrante : t_max < t_min n'est plus ignoré pour le gdd
+    détectée : code de sortie 1, 2 test(s) en échec
+10. bilan hydrique : on soustrait la pluie au lieu de l'ajouter
+    détectée : code de sortie 1, 2 test(s) en échec
+11. verdict gel : « viable » exige valeur <= 1 au lieu de == 0
+    détectée : code de sortie 1, 4 test(s) en échec
+12. viabilité : on prend le MEILLEUR verdict au lieu du pire
+    détectée : code de sortie 1, 4 test(s) en échec
+13. résultat : la commune est renvoyée sous le nom id_commune au lieu de code_insee
+    détectée : code de sortie 1, 4 test(s) en échec
+
+Bilan : 13 règle(s) cassée(s) détectée(s) sur 13.
