@@ -9,7 +9,8 @@
 <body>
     <header class="entete">
         <a class="logo" href="{{ url_for('accueil.index') }}">
-            Climature <span class="soleil" aria-hidden="true">☀</span>
+            Climature
+            <img src="{{ url_for('static', filename='images/logo.png') }}" alt="">
         </a>
 
         {% set liens = [("carte.index", "Carte"), ("tableau.index", "Tableau"),

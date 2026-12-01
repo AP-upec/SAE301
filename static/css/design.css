@@ -1,3 +1,6 @@
+/* =========================================================
+   Climature — feuille de style (d'après les maquettes)
+   ========================================================= */
 
 /* ----- Couleurs et réglages communs ----- */
 :root {
@@ -44,13 +47,20 @@ h1, h2, h3 { color: var(--vert-fonce); line-height: 1.2; }
 }
 
 .logo {
+    display: flex;              /* texte et icône sur la même ligne */
+    align-items: center;        /* alignés au milieu */
+    gap: 0.4rem;                /* petit espace entre les deux */
     font-size: 1.8rem;
     font-weight: bold;
     color: var(--vert);
     text-decoration: none;
 }
 
-.soleil { color: var(--jaune); }
+.logo img {
+    height: 52px;               /* hauteur de l'icône ; la largeur suit */
+    width: auto;
+    mix-blend-mode: multiply;   /* fait disparaître le fond blanc de l'image sur le fond crème */
+}
 
 .menu {
     display: flex;
@@ -270,6 +280,7 @@ h1, h2, h3 { color: var(--vert-fonce); line-height: 1.2; }
 /* ----- Téléphone : une seule colonne ----- */
 @media (max-width: 700px) {
     .entete { padding: 1rem; justify-content: center; }
+    .logo img { height: 40px; }
     .menu { gap: 0.5rem 1.2rem; padding: 0.5rem 1.2rem; }
     .carte-mise-en-page { grid-template-columns: 1fr; padding: 1rem; }
     .pied { justify-content: center; text-align: center; }
