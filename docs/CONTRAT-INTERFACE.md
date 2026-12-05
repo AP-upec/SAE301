@@ -2,7 +2,7 @@
 
 - **Projet :** SAÉ 3.01 « Climat & Cultures » — Équipe 06
 - **Version :** v1.4
-- **Date :** 02/12/2026
+- **Date :** 05/12/2026
 - **Statut :** v1.3 validée ensemble (DEV + DATA) ; v1.4 mise à jour par DATA pour décrire le code et la base tels qu'ils sont, à faire valider par DEV — Jalon 3 (Sprint 1)
 
 Ce document définit **ce que DEV et DATA s'échangent** et **comment** : les colonnes, la fonction à appeler, les règles de calcul, les erreurs, la structure de `Fact_Indicateur`, l'identité de l'utilisateur (RGPD), et les jeux de test validés. Si une règle change, on modifie **ce fichier d'abord**, puis le code.
@@ -14,7 +14,7 @@ Ce document définit **ce que DEV et DATA s'échangent** et **comment** : les co
 | v1.1 | 22/11/2026 | Équipe 06 (DATA + DEV) | Uniformisation `code_insee`, alignement structure `Fact_Indicateur` (moyennes par horizon), ajout des cas limites (année sans gel, canicule, multi-années), validation des décisions |
 | v1.2 | 24/11/2026 | Équipe 06 (DATA + DEV) | Alignement sur le schéma réel `sae_301` (AlwaysData) : `nom_modele` dans `Dim_Modele`, identifiants numériques (`INT`) pour `id_culture` et `id_modele`, collation `utf8mb4_uca1400_ai_ci` sur `code_insee` et clé étrangère vers `Dim_Commune` |
 | v1.3 | 30/11/2026 | Équipe 06 (DATA + DEV) | Alignement Jalon 3 : ajout de `Dim_Temps` (4 horizons) et des 7 modèles dans `Dim_Modele`, ajout de `id_fait` (`AUTO_INCREMENT`) en clé primaire de `Fact_Indicateur`, sortie de `id_session` de la clé primaire (conservé en colonne indexée) et persistance transactionnelle (`DELETE` puis `INSERT`) |
-| v1.4 | 02/12/2026 | Équipe 06 (DATA + DEV) | Alignement sur le code et la base livrés au Jalon 3 : `id_utilisateur` en `VARCHAR(50)` comme dans `Script_v3.sql` ; ajout de la chaîne `calculer_et_enregistrer` (`data/chaine.py`) et de la ligne d'appel unique pour DEV ; paramètre facultatif `dims` ; décision 9 et limite connue sur la clé d'unicité sans `id_session` |
+| v1.4 | 05/12/2026 | Équipe 06 (DATA) | Alignement sur le code et la base livrés au Jalon 3 : `id_utilisateur` en `VARCHAR(50)` comme dans `Script_v3.sql` ; ajout de la chaîne `calculer_et_enregistrer` (`data/chaine.py`) et de la ligne d'appel unique pour DEV ; paramètre facultatif `dims` ; décision 9 et limite connue sur la clé d'unicité sans `id_session` |
 
 ---
 
