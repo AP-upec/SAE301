@@ -1,9 +1,9 @@
 # Contrat d'interface DEV ↔ DATA
 
 - **Projet :** SAÉ 3.01 « Climat & Cultures » — Équipe 06
-- **Version :** v1.3
-- **Date :** 30/11/2026
-- **Statut :** Validé ensemble (DEV + DATA) — Jalon 3 (Sprint 1)
+- **Version :** v1.4
+- **Date :** 02/12/2026
+- **Statut :** v1.3 validée ensemble (DEV + DATA) ; v1.4 mise à jour par DATA pour décrire le code et la base tels qu'ils sont, à faire valider par DEV — Jalon 3 (Sprint 1)
 
 Ce document définit **ce que DEV et DATA s'échangent** et **comment** : les colonnes, la fonction à appeler, les règles de calcul, les erreurs, la structure de `Fact_Indicateur`, l'identité de l'utilisateur (RGPD), et les jeux de test validés. Si une règle change, on modifie **ce fichier d'abord**, puis le code.
 
@@ -14,6 +14,7 @@ Ce document définit **ce que DEV et DATA s'échangent** et **comment** : les co
 | v1.1 | 22/11/2026 | Équipe 06 (DATA + DEV) | Uniformisation `code_insee`, alignement structure `Fact_Indicateur` (moyennes par horizon), ajout des cas limites (année sans gel, canicule, multi-années), validation des décisions |
 | v1.2 | 24/11/2026 | Équipe 06 (DATA + DEV) | Alignement sur le schéma réel `sae_301` (AlwaysData) : `nom_modele` dans `Dim_Modele`, identifiants numériques (`INT`) pour `id_culture` et `id_modele`, collation `utf8mb4_uca1400_ai_ci` sur `code_insee` et clé étrangère vers `Dim_Commune` |
 | v1.3 | 30/11/2026 | Équipe 06 (DATA + DEV) | Alignement Jalon 3 : ajout de `Dim_Temps` (4 horizons) et des 7 modèles dans `Dim_Modele`, ajout de `id_fait` (`AUTO_INCREMENT`) en clé primaire de `Fact_Indicateur`, sortie de `id_session` de la clé primaire (conservé en colonne indexée) et persistance transactionnelle (`DELETE` puis `INSERT`) |
+| v1.4 | 02/12/2026 | Équipe 06 (DATA + DEV) | Alignement sur le code et la base livrés au Jalon 3 : `id_utilisateur` en `VARCHAR(50)` comme dans `Script_v3.sql` ; ajout de la chaîne `calculer_et_enregistrer` (`data/chaine.py`) et de la ligne d'appel unique pour DEV ; paramètre facultatif `dims` ; décision 9 et limite connue sur la clé d'unicité sans `id_session` |
 
 ---
 
@@ -149,6 +150,18 @@ calculer_indicateur(serie, id_culture, indicateur, horizon, modele, identite) ->
 
 DEV **ne passe pas** les seuils de la culture ni la latitude : la fonction les lit directement en base dans `Dim_Culture` et `Dim_Commune`. Les identifiants de connexion AlwaysData sont stockés uniquement dans un fichier `.env` local **exclu de Git** (`.gitignore`).
 
+### La chaîne complète : calcul puis enregistrement (`data/chaine.py`)
+
+Depuis le Jalon 3, DEV n'appelle plus `calculer_indicateur` indicateur par indicateur : il appelle **une seule fonction**, fournie par DATA :
+
+```python
+calculer_et_enregistrer(serie, code_culture, horizon, modele, id_session, id_utilisateur=None) -> dict
+```
+
+Elle calcule les 5 résultats (`jours_gel`, `gdd`, `stress_thermique`, `bilan_hydrique`, `viabilite`), enregistre chaque résultat valide dans `Fact_Indicateur` en appelant `enregistrer_fact_indicateur` (`models/db.py`, côté DEV : transaction `DELETE` puis `INSERT` de la partie E), et renvoie un dictionnaire `{indicateur: résultat}` au format de la partie B. Un résultat qui contient la clé `erreur` (partie D) n'est **pas** enregistré. Si l'enregistrement échoue (base indisponible), l'exception remonte : le contrôleur doit l'attraper et afficher « service momentanément indisponible ». Le code exact à placer dans `controllers/carte.py` est dans `docs/LIGNE-APPEL-DATA.md`.
+
+`calculer_indicateur` accepte aussi un 7ᵉ paramètre facultatif, `dims`, réservé aux tests : sans lui, les seuils et la latitude sont lus dans la base.
+
 ### La période : que veut dire « horizon 2050 » ?
 
 | `horizon` | `periode` (années prises en compte) |
@@ -269,7 +282,7 @@ La clé primaire technique est `id_fait` (`AUTO_INCREMENT`). `id_session` est co
 |---|---|---|---|
 | `id_fait` | `INT` | `PK, AUTO_INCREMENT` | Identifiant unique du fait |
 | `id_session` | `VARCHAR(32)` | `INDEX (idx_fact_session)` | Identifiant de session anonyme (cookie, toujours présent) |
-| `id_utilisateur` | `VARCHAR(64)` | `NULL` | Identifiant utilisateur si connecté, sinon `NULL` |
+| `id_utilisateur` | `VARCHAR(50)` | `NULL` | Identifiant utilisateur si connecté, sinon `NULL` |
 | `code_insee` | `VARCHAR(5)` | `NOT NULL, FK -> Dim_Commune(code_insee)` | Code INSEE de la commune |
 | `id_culture` | `INT` | `NOT NULL, FK -> Dim_Culture(id_culture)` | Identifiant entier de la culture |
 | `id_modele` | `INT` | `NOT NULL, FK -> Dim_Modele(id_modele)` | Identifiant entier du modèle climatique |
@@ -351,13 +364,14 @@ Règle appliquée : `t_min < -2.0` (strictement).
 | # | Question | Décision retenue | Justification | Validé |
 |---|---|---|---|---|
 | 1 | Format d'échange : JSON ou CSV ? | **JSON** | L'API Open-Meteo répond en JSON ; évite une double conversion. | ☑ |
-| 2 | Qui écrit dans `Fact_Indicateur` ? | **DATA calcule, DEV enregistre** | DATA fournit la fonction de calcul et la requête SQL ; DEV orchestre l'insertion. | ☑ |
+| 2 | Qui écrit dans `Fact_Indicateur` ? | **DATA calcule et déclenche l'enregistrement ; DEV fournit la fonction d'écriture** | DATA fournit `calculer_et_enregistrer` (partie C) ; DEV fournit `enregistrer_fact_indicateur` (`models/db.py`) et l'appelle depuis le contrôleur par une seule ligne. | ☑ |
 | 3 | Que veut dire « horizon » ? | **10 années finissant à l'horizon**, `"reference"` = `1991-2020` | L'API s'arrête en 2050 ; `1991-2020` correspond à la normale OMM. | ☑ |
 | 4 | La fonction lit-elle seuils et latitude elle-même ? | **Oui**, dans `Dim_Culture` et `Dim_Commune` via `.env` | Garantit la source unique de vérité en base AlwaysData. | ☑ |
 | 5 | Quelle fenêtre pour le MVP ? | **1er avril → 31 octobre pour toutes les cultures** | Couvre la saison de croissance et les gelées tardives/précoces. | ☑ |
 | 6 | Quelles règles de verdict ? | **Seuils de la partie C** | Règle déterministe validée par DATA pour le MVP. | ☑ |
 | 7 | Codes d'erreur et règle des 50 % ? | **Liste de la partie D** | Permet une gestion propre des séries incomplètes ou invalides. | ☑ |
 | 8 | Ajouter `plafond_gdd_c` (`Dim_Culture`) et `latitude` (`Dim_Commune`) ? | **Oui** | Indispensables pour le calcul du GDD plafonné (maïs) et de l'ET0 (Hargreaves). | ☑ |
+| 9 | Que contient la clé d'unicité de `Fact_Indicateur` ? | **`(code_insee, id_culture, id_modele, id_temps, indicateur)`, sans `id_session`** | Une seule ligne par combinaison métier ; `id_session` reste une colonne indexée. Conséquence : si deux visiteurs calculent la même combinaison, la dernière ligne remplace l'autre et porte l'`id_session` du dernier. | ☐ à valider avec DEV |
 
 ---
 
@@ -365,3 +379,4 @@ Règle appliquée : `t_min < -2.0` (strictement).
 
 - **Le blé tendre d'hiver** a un cycle à cheval sur deux années civiles (semis en octobre, récolte en juillet) : la fenêtre `1er avril → 31 octobre` ne couvre qu'une partie de son cycle. Le MVP s'appuie en priorité sur la **vigne** et le **maïs grain**.
 - **`jours_gel`** mesure un nombre cumulé de jours sous le seuil sur la fenêtre, sans pondération par stade phénologique (débourrement, floraison), qui pourra être affinée en Sprint 2.
+- **Isolation par session et effacement :** comme la clé d'unicité ne contient pas `id_session` (décision 9), une même combinaison calculée par deux visiteurs ne donne qu'une ligne, qui appartient au dernier. L'effacement `WHERE id_session = …` peut donc supprimer une ligne qu'un autre visiteur avait aussi demandée, et un visiteur peut perdre une ligne remplacée par un autre. À reprendre au sprint 2 avec les mesures RGPD (requêtes d'isolation et d'effacement).
