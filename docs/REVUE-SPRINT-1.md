@@ -50,7 +50,7 @@
 
 **📊 Pôle DATA**
 - Fait :
-  - **Module de calcul des indicateurs** (`data/calcul_indicateurs.py`), conforme au contrat d'interface v1.3 :
+  - **Module de calcul des indicateurs** (`data/calcul_indicateurs.py`), conforme au contrat d'interface v1.4 :
     - 4 indicateurs : jours de gel, degrés-jours de croissance (GDD), jours de stress thermique, bilan hydrique ; et un verdict global de viabilité (le pire des 4 verdicts) ;
     - aucun seuil écrit dans le code : tous lus en base (`Dim_Culture`, `Dim_Commune`, `Dim_Modele`) ;
     - fenêtre du 1ᵉʳ avril au 31 octobre, 4 horizons (référence 1991-2020, 2030, 2040, 2050) ; la valeur est la moyenne par an sur la période ;
@@ -63,12 +63,11 @@
   - **Chaîne calcul + enregistrement** (`data/chaine.py`, `data/test_chaine.py`) : calcule les 5 résultats d'une série et les enregistre dans `Fact_Indicateur` ; un résultat en erreur n'est jamais enregistré ; 11 tests, et 6 erreurs volontaires sur 6 détectées.
   - **Base de données** (`sql/Script_v3.sql`, `models/db.py`) : schéma en étoile (`Fact_Indicateur`, 6 cultures, 10 communes, 7 modèles et 4 horizons dans les dimensions) ; enregistrement transactionnel (suppression puis insertion en une seule transaction).
   - **Requête en étoile** (`sql/requete_etoile.sql`) : jointure de `Fact_Indicateur` avec `Dim_Commune`, `Dim_Culture`, `Dim_Modele` et `Dim_Temps` (requête 1, exemple Reims / vigne / MRI_AGCM3_2_S) puis synthèse des verdicts par commune, culture, modèle et horizon (requête 2) ; exécutées sur la base AlwaysData le 05/12/2026 : la requête 1 renvoie les 5 lignes de Reims / vigne / 2050 (bilan hydrique, GDD, jours de gel, stress thermique, viabilité).
-  - **Contrat d'interface** (`docs/CONTRAT-INTERFACE.md`) : séries (partie A), résultat (B), appel et règles de calcul (C), erreurs (D), structure de `Fact_Indicateur` et RGPD (E), jeu de tests de référence (F) ; versions successives jusqu'à la v1.3.
+  - **Contrat d'interface** (`docs/CONTRAT-INTERFACE.md`) : séries (partie A), résultat (B), appel et règles de calcul (C), erreurs (D), structure de `Fact_Indicateur` et RGPD (E), jeu de tests de référence (F) ; versions successives jusqu'à la v1.4 (05/12/2026).
   - **Ligne d'appel pour DEV** (`docs/LIGNE-APPEL-DATA.md`) : le code exact à placer dans `controllers/carte.py`, appliqué par DEV.
   - **Conception RGPD** : données réellement collectées (identifiant de session, choix et résultats), cookie, durées de conservation, droits, CNIL ; mise en accord avec ce que l'application fait.
   - **Plan de continuité et contrôle de l'archive** (`docs/PLAN-CONTINUITE.md`, `scripts/verifier_archive.py`) : avant le tag, le script vérifie qu'aucun secret ni traceur d'adresses web n'est dans le dépôt et que les fichiers cités existent.
 - En cours / non fait :
-  - contrat d'interface à passer en v1.4 (la clé de `Fact_Indicateur` a changé) ;
   - conception RGPD : adresse e-mail de contact à renseigner.
 
 **👥 Intégration commune**
@@ -93,7 +92,7 @@
   - délai de 5 s trop court : mesuré à 4,1 s (horizon 2050) et 7,6 s (référence 1991-2020) ;
   - le blé tendre sort « non viable » à Bordeaux : la fenêtre unique du 1ᵉʳ avril au 31 octobre compte des chaleurs qui ne le concernent plus ;
   - nom de la base faux dans les fichiers `.env` (`sae_db` au lieu de `sae_301`) ;
-  - le script SQL v3 ne correspond plus au contrat v1.3 (clé de `Fact_Indicateur` sans `id_session`).
+  - le contrat v1.3 n'était plus en accord avec le script SQL v3 et le code (type de `id_utilisateur`, chaîne d'enregistrement, effet de la clé de `Fact_Indicateur` sans `id_session`) : repris dans le contrat v1.4 le 05/12.
 - Décisions prises :
   - répartition DEV : tâches indépendantes et moins critiques confiées au 2ᵉ développeur ;
   - tests du client API avec des réponses simulées (fonctions injectées en paramètre), pour tester sans réseau ni base ;
@@ -102,16 +101,16 @@
   - contenu de `dev` remplacé par celui de `main` (ancien travail abandonné retiré) : on code désormais sur `dev` ;
   - rangement du dépôt (`tests/`, `scripts/`) ; scripts lancés depuis la racine avec `python -m ...` ;
   - une seule fenêtre de calcul pour ce sprint ; une fenêtre par culture au sprint 2 ;
-  - passer le contrat en v1.4 pour décrire `Fact_Indicateur` tel qu'il est ;
+  - contrat passé en v1.4 le 05/12 pour décrire le code et la base tels qu'ils sont (à valider avec DEV) ;
   - compte utilisateur : adresse e-mail et mot de passe seulement ; décrit dans la conception RGPD, à coder plus tard.
 
 ## 5. Indicateurs
-- Avancement vs prévu : pôle DEV : 70 % (estimation du pôle) ; pôle DATA : 80 % (estimation du pôle ; restent le contrat v1.4 et l'adresse e-mail de contact de la conception RGPD)
+- Avancement vs prévu : pôle DEV : 70 % (estimation du pôle) ; pôle DATA : 80 % (estimation du pôle ; reste l'adresse e-mail de contact de la conception RGPD)
 - 🌱 Usage IA sur le sprint : pôle DEV : non mesurable ; pôle DATA : non mesurable (≈ tokens consommés / budget restant non affichés par l'outil ; les usages sont déclarés dans les journaux individuels)
 
 ## 6. Plan du prochain sprint
 - Priorités (plan du J4, trois semaines S49 à S51) :
-  - **S49 · J4.1 « Enrichir et fiabiliser »** — **DATA** : plusieurs indicateurs (GDD, stress thermique, bilan hydrique P − ET0, ET0 par Hargreaves), déjà en place, complétés par une fenêtre de calcul par culture et le contrat d'interface v1.4 ; **DEV** : robustesse (gestion fine des erreurs de l'API, cache, performance) et sécurité (authentification avec e-mail et mot de passe, validation des entrées) ;
+  - **S49 · J4.1 « Enrichir et fiabiliser »** — **DATA** : plusieurs indicateurs (GDD, stress thermique, bilan hydrique P − ET0, ET0 par Hargreaves), déjà en place, complétés par une fenêtre de calcul par culture (avec mise à jour du contrat d'interface) ; **DEV** : robustesse (gestion fine des erreurs de l'API, cache, performance) et sécurité (authentification avec e-mail et mot de passe, validation des entrées) ;
   - **S50 · J4.2 « Restituer »** — **DATA** : préparation des données pour la visualisation avancée (courbes d'évolution, cartes), comparaison d'au moins 2 modèles climatiques pour établir la fourchette (incertitude), contrôle qualité des données ; **DEV** : ergonomie et accessibilité (pages « Connexion » et « Tableau » conformes aux maquettes), affichage des graphiques et visualisation de l'incertitude (une fourchette plutôt qu'un chiffre unique) ;
   - **S51 · J4.3 « Effet waouh et RGPD »** — **DATA** : mesures RGPD (anonymisation, consentement, requêtes d'isolation et d'effacement des résultats), puis décalage des zones de culture d'ici 2050 ; **DEV** : finitions fonctionnelles, effacement et sécurité côté application, application prête pour une démonstration sans filet ;
   - **en commun** : fiche de revue de sprint, journal d'usage de l'IA, tag `jalon-4` ; revoir la durée du cache ; surveiller l'espace disque.
