@@ -47,21 +47,25 @@ ORDER BY t.annee_debut, f.indicateur;
 
 
 -- -------------------------------------------------------------------------
--- Requête 2 : synthèse par culture et par horizon
--- Pour chaque couple (culture, horizon), combien d'indicateurs sont viables,
--- à risque ou non viables. « viabilite » est exclu : c'est déjà le pire
--- verdict des quatre autres, il fausserait le décompte.
+-- Requête 2 : synthèse des verdicts par commune, culture, modèle et horizon
+-- Pour chaque combinaison, combien d'indicateurs sont viables, à risque ou
+-- non viables. « viabilite » est exclu : c'est déjà le pire verdict des
+-- quatre autres, il fausserait le décompte (4 indicateurs par ligne).
 -- -------------------------------------------------------------------------
 SELECT
+    c.nom_commune,
     cu.nom_culture,
+    m.nom_modele,
     t.horizon,
     SUM(f.verdict = 'viable')     AS nb_viables,
     SUM(f.verdict = 'a_risque')   AS nb_a_risque,
     SUM(f.verdict = 'non_viable') AS nb_non_viables,
     COUNT(*)                      AS nb_indicateurs
 FROM Fact_Indicateur AS f
+JOIN Dim_Commune AS c  ON c.code_insee  = f.code_insee
 JOIN Dim_Culture AS cu ON cu.id_culture = f.id_culture
+JOIN Dim_Modele  AS m  ON m.id_modele   = f.id_modele
 JOIN Dim_Temps   AS t  ON t.id_temps    = f.id_temps
 WHERE f.indicateur <> 'viabilite'
-GROUP BY cu.nom_culture, t.horizon, t.annee_debut
-ORDER BY cu.nom_culture, t.annee_debut;
+GROUP BY c.nom_commune, cu.nom_culture, m.nom_modele, t.horizon, t.annee_debut
+ORDER BY c.nom_commune, cu.nom_culture, m.nom_modele, t.annee_debut;
