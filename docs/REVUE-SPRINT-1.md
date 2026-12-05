@@ -62,20 +62,20 @@
   - **Lecture des seuils en base** (`data/acces_base.py`, `data/test_seuils_base.py`) : connexion à la base AlwaysData (identifiants lus dans `.env`) ; 6 tests réussis sur la vraie base, dont « changer un seuil en base change le résultat ».
   - **Chaîne calcul + enregistrement** (`data/chaine.py`, `data/test_chaine.py`) : calcule les 5 résultats d'une série et les enregistre dans `Fact_Indicateur` ; un résultat en erreur n'est jamais enregistré ; 11 tests, et 6 erreurs volontaires sur 6 détectées.
   - **Base de données** (`sql/Script_v3.sql`, `models/db.py`) : schéma en étoile (`Fact_Indicateur`, 6 cultures, 10 communes, 7 modèles et 4 horizons dans les dimensions) ; enregistrement transactionnel (suppression puis insertion en une seule transaction).
+  - **Requête en étoile** (`sql/requete_etoile.sql`) : jointure de `Fact_Indicateur` avec `Dim_Commune`, `Dim_Culture`, `Dim_Modele` et `Dim_Temps` (requête 1, exemple Reims / vigne / MRI_AGCM3_2_S), puis synthèse des verdicts par culture et par horizon (requête 2) ; vérifiée sur une copie SQLite du schéma remplie par la chaîne de calcul (5 lignes attendues pour Reims / vigne / 2050, 5 obtenues).
   - **Contrat d'interface** (`docs/CONTRAT-INTERFACE.md`) : séries (partie A), résultat (B), appel et règles de calcul (C), erreurs (D), structure de `Fact_Indicateur` et RGPD (E), jeu de tests de référence (F) ; versions successives jusqu'à la v1.3.
   - **Ligne d'appel pour DEV** (`docs/LIGNE-APPEL-DATA.md`) : le code exact à placer dans `controllers/carte.py`, appliqué par DEV.
   - **Conception RGPD** : données réellement collectées (identifiant de session, choix et résultats), cookie, durées de conservation, droits, CNIL ; mise en accord avec ce que l'application fait.
   - **Plan de continuité et contrôle de l'archive** (`docs/PLAN-CONTINUITE.md`, `scripts/verifier_archive.py`) : avant le tag, le script vérifie qu'aucun secret ni traceur d'adresses web n'est dans le dépôt et que les fichiers cités existent.
 - En cours / non fait :
   - contrat d'interface à passer en v1.4 (la clé de `Fact_Indicateur` a changé) ;
-  - `sql/requete_etoile.sql` est vide : la requête de contrôle de `Fact_Indicateur` reste à y écrire ;
   - conception RGPD : adresse e-mail de contact à renseigner.
 
 **👥 Intégration commune**
 - Le client API produit des séries au format du contrat d'interface rédigé par le pôle DATA (mêmes colonnes, même ordre, `null` conservé).
 - L'application déployée se connecte à la base MySQL partagée `sae_301`.
 - La chaîne complète fonctionne en local : choix d'une commune, d'une culture et d'un horizon → série Open-Meteo (ou cache) → calcul DATA → enregistrement dans `Fact_Indicateur` → affichage.
-- Pas encore vérifié en ligne : essai du parcours complet depuis une autre machine à faire pendant la revue.
+- Parcours complet vérifié en ligne le 01/12/2026 pendant la démonstration (essai réel sur Reims).
 
 ## 3. Démonstration
 - Ce qui a été montré : application en ligne sur sae.alwaysdata.net ; lancement des tests ; essai réel sur Reims avec la durée de réponse ; fichier échantillon JSON ; 
@@ -83,8 +83,8 @@
 
 ## 4. Obstacles & décisions
 - Obstacles rencontrés :
-  - changement dans la composition de l'équipe : Aaron (pôle DEV) a quitté le BUT en cours de projet. Le pôle DEV est passé de trois à deux personnes et les tâches ont été redistribuées. Au pôle DATA, le Membre 3 n'étant plus disponible, l'intégration et la clôture ont été reprises par Jade ;
-  - deux mois de blocus : les membres de l'équipe ne se sont pas toujours vus, ce qui a ralenti la coordination et fait prendre du retard sur la feuille de route ; rendu reporté de la semaine 48 au 01/12 au soir ;
+  - changement dans la composition de l'équipe : Aaron (pôle DEV) a quitté le BUT en cours de projet. Le pôle DEV est passé de trois à deux personnes et les tâches ont été redistribuées ;
+  - deux mois de blocus : les membres de l'équipe ne se sont pas toujours vus ; la coordination aurait été plus facile en présentiel, mais elle a tout de même été assurée par des appels ;
   - ancien déploiement AlwaysData sur le compte de l'étudiant parti : redéploiement nécessaire sur le compte de l'équipe ;
   - base AlwaysData injoignable depuis les PC de DEV pendant une partie du sprint : résolu, les tests utilisent maintenant la vraie base ;
   - espace disque AlwaysData limité (offre gratuite de 100 Mo, environnement Python du serveur ≈ 52 Mo) ;
@@ -106,15 +106,16 @@
   - compte utilisateur : adresse e-mail et mot de passe seulement ; décrit dans la conception RGPD, à coder plus tard.
 
 ## 5. Indicateurs
-- Avancement vs prévu : pôle DEV : 70 % (estimation du pôle) ; pôle DATA : […] %
-- 🌱 Usage IA sur le sprint : pôle DEV : non mesurable ; pôle DATA : […] (≈ tokens consommés / budget restant)
+- Avancement vs prévu : pôle DEV : 70 % (estimation du pôle) ; pôle DATA : 80 % (estimation du pôle ; restent le contrat v1.4 et l'adresse e-mail de contact de la conception RGPD)
+- 🌱 Usage IA sur le sprint : pôle DEV : non mesurable ; pôle DATA : non mesurable (≈ tokens consommés / budget restant non affichés par l'outil ; les usages sont déclarés dans les journaux individuels)
 
 ## 6. Plan du prochain sprint
-- Priorités :
-  - **DEV** : pages du site conformes aux maquettes (« Connexion », « Tableau ») ; comptes (e-mail et mot de passe) ; surveiller l'espace disque (cache) ;
-  - **DATA** : comparer plusieurs modèles climatiques (l'incertitude) ; une fenêtre de calcul par culture ; suppression des résultats prévue par la conception RGPD ; contrat d'interface v1.4 ;
-  - **en commun** : revoir la durée du cache.
-- Répartition DEV / DATA : […] (proposition : DEV pour les comptes et les pages, DATA pour les fenêtres par culture, la comparaison de modèles, le contrat et la suppression des résultats ; à valider en équipe)
+- Priorités (plan du J4, trois semaines S49 à S51) :
+  - **S49 · J4.1 « Enrichir et fiabiliser »** — **DATA** : plusieurs indicateurs (GDD, stress thermique, bilan hydrique P − ET0, ET0 par Hargreaves), déjà en place, complétés par une fenêtre de calcul par culture et le contrat d'interface v1.4 ; **DEV** : robustesse (gestion fine des erreurs de l'API, cache, performance) et sécurité (authentification avec e-mail et mot de passe, validation des entrées) ;
+  - **S50 · J4.2 « Restituer »** — **DATA** : préparation des données pour la visualisation avancée (courbes d'évolution, cartes), comparaison d'au moins 2 modèles climatiques pour établir la fourchette (incertitude), contrôle qualité des données ; **DEV** : ergonomie et accessibilité (pages « Connexion » et « Tableau » conformes aux maquettes), affichage des graphiques et visualisation de l'incertitude (une fourchette plutôt qu'un chiffre unique) ;
+  - **S51 · J4.3 « Effet waouh et RGPD »** — **DATA** : mesures RGPD (anonymisation, consentement, requêtes d'isolation et d'effacement des résultats), puis décalage des zones de culture d'ici 2050 ; **DEV** : finitions fonctionnelles, effacement et sécurité côté application, application prête pour une démonstration sans filet ;
+  - **en commun** : fiche de revue de sprint, journal d'usage de l'IA, tag `jalon-4` ; revoir la durée du cache ; surveiller l'espace disque.
+- Répartition DEV / DATA : celle du plan du J4 ci-dessus. **DATA** prépare les données et calcule (indicateurs, comparaison de modèles, décalage des zones, requêtes d'identité et d'effacement) ; **DEV** les affiche et sécurise l'application.
 
 ## 7. Point d'équipe
 - Ce qui a bien marché :
