@@ -154,7 +154,14 @@ def test_gdd_olivier_sans_maturite_donne_un_verdict_null():
     serie = [jour("2050-06-01", t_min=10.0, t_max=25.0)]
     verifier(appeler(serie, "olivier", "gdd"), valeur=7.5, verdict=None)
 
-
+def test_gdd_moyenne_sur_plusieurs_annees():
+    # mais_grain : t_base 6, plafond 30
+    # 2049 : (10 + 20)/2 - 6 = 9.0
+    # 2050 : (14 + 26)/2 - 6 = 14.0
+    # moyenne sur 2 ans = (9.0 + 14.0) / 2 = 11.5
+    serie = [jour("2049-05-10", t_min=10.0, t_max=20.0), jour("2050-05-10", t_min=14.0, t_max=26.0)]
+    verifier(appeler(serie, "mais_grain", "gdd"), valeur=11.5, nb_annees=2, nb_jours_ignores=0)
+    
 def test_bilan_hydrique_un_jour_sans_pluie():
     # vigne, Reims (49.2583 °N), 21 juin 2050 (jour 172), t_min 12, t_max 25, précip 0
     # Tmoy = 18.5 ; sqrt(25 - 12) = 3.6056 ; Ra = 41.8 MJ/m²/j x 0.408 = 17.06 mm/j
