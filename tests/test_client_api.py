@@ -131,5 +131,38 @@ doit_echouer(lambda: appeler(api, coord=lambda code: None))
 assert api.nb_appels == 0
 print("TEST 12 : commune inconnue -> refusée sans appel OK")
 
+# Test 13 : écriture du cache impossible -> la série est quand même renvoyée
+vider_cache()
+ecrire_original = cache.ecrire_cache
+
+
+def ecrire_qui_echoue(*args, **kwargs):
+    raise OSError("disque plein (simulé)")
+
+
+cache.ecrire_cache = ecrire_qui_echoue
+try:
+    s = appeler(FausseAPI(reponse()))
+    assert len(s) == 2
+finally:
+    cache.ecrire_cache = ecrire_original
+print("TEST 13 : écriture du cache impossible -> série quand même renvoyée OK")
+
+# Test 14 : lecture du cache impossible -> on appelle simplement l'API
+lire_original = cache.lire_cache
+
+
+def lire_qui_echoue(*args, **kwargs):
+    raise OSError("dossier illisible (simulé)")
+
+
+cache.lire_cache = lire_qui_echoue
+try:
+    api = FausseAPI(reponse())
+    assert len(appeler(api)) == 2 and api.nb_appels == 1
+finally:
+    cache.lire_cache = lire_original
+print("TEST 14 : lecture du cache impossible -> appel à l'API OK")
+
 vider_cache()
 print("\nTous les tests du client API sont passés.")

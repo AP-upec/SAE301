@@ -1,18 +1,9 @@
 """
 Client de l'API Open-Meteo
 
-Parcours :
-    - vérifier les entrées (code INSEE, modèle, horizon) AVANT tout appel réseau ;
-    - regarder dans le cache (models/cache.py) ;
-    - sinon : lire latitude/longitude dans Dim_Commune, appeler Open-Meteo
-     (délai maximal + nouvelles tentatives), convertir au format du contrat ;
-    - mettre la série en cache et la renvoyer.
-
-En cas d'échec, la fonction lève ClientAPIErreur : le contrôleur affiche alors
-le message à l'utilisateur et n'appelle PAS calculer_indicateur .
-
 """
 import json
+import logging
 import re
 import time
 from urllib.error import HTTPError, URLError
@@ -21,6 +12,7 @@ from urllib.request import urlopen
 
 from models import cache
 
+logger = logging.getLogger(__name__)
 URL_API = "https://climate-api.open-meteo.com/v1/climate"
 DELAI_MAX_S = 20                
 ATTENTES_RETENTATIVES_S = [1, 2]  
@@ -144,7 +136,12 @@ def obtenir_serie(code_insee, modele, horizon,
     verifier_entrees(code_insee, modele, horizon)
     date_debut, date_fin = HORIZONS[horizon]
 
-    serie = cache.lire_cache(code_insee, modele, date_debut, date_fin)
+    # Le cache est un « bonus » : s'il est illisible, on fait simplement l'appel à l'API.
+    try:
+        serie = cache.lire_cache(code_insee, modele, date_debut, date_fin)
+    except OSError as erreur:
+        logger.warning("Lecture du cache impossible : %s", erreur)
+        serie = None
     if serie is not None:
         return serie
 
@@ -164,5 +161,10 @@ def obtenir_serie(code_insee, modele, horizon,
     donnees = appeler_api(parametres, ouvrir_url=ouvrir_url, attendre=attendre)
     serie = convertir_reponse(donnees, code_insee)
 
-    cache.ecrire_cache(code_insee, modele, date_debut, date_fin, serie)
+    # Si l'écriture du cache échoue (disque plein, dossier non accessible...),
+    # on renvoie quand même la série : elle a bien été reçue.
+    try:
+        cache.ecrire_cache(code_insee, modele, date_debut, date_fin, serie)
+    except OSError as erreur:
+        logger.warning("Écriture du cache impossible : %s", erreur)
     return serie
