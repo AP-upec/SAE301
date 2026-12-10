@@ -1,7 +1,7 @@
 # point d'entrée
 import os
 from datetime import timedelta
-from flask import Flask
+from flask import Flask, render_template
 from config import Config, EN_PRODUCTION
 from controllers.accueil import bp_accueil
 from controllers.carte import bp_carte
@@ -48,6 +48,26 @@ def ajouter_entetes_securite(reponse):
 def inject_base_url():
     """Rend BASE_URL disponible dans tous les templates."""
     return {"BASE_URL": app.config["BASE_URL"]}
+
+@app.errorhandler(404)
+def page_introuvable(erreur):
+    """Adresse inconnue : page 404 en français."""
+    return render_template(
+        "erreur.html",
+        titre="Page introuvable",
+        message="Cette page n'existe pas. Vérifiez l'adresse ou revenez à l'accueil.",
+    ), 404
+
+
+@app.errorhandler(500)
+def erreur_interne(erreur):
+    """Plantage imprévu : on le note dans les logs et on affiche une page propre."""
+    app.logger.error("Erreur interne : %s", erreur)
+    return render_template(
+        "erreur.html",
+        titre="Erreur du serveur",
+        message="Un problème inattendu est survenu. Réessayez dans quelques instants.",
+    ), 500
 
 # Enregistrement des contrôleurs (blueprints)
 app.register_blueprint(bp_accueil)

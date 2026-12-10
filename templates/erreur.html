@@ -1,0 +1,9 @@
+{% extends "base.html" %}
+
+{% block titre %}{{ titre }}{% endblock %}
+
+{% block contenu %}
+    <h1>{{ titre }}</h1>
+    <p>{{ message }}</p>
+    <p><a href="{{ BASE_URL }}/">Retour à l'accueil</a></p>
+{% endblock %}
