@@ -15,7 +15,7 @@ Ce document définit **ce que DEV et DATA s'échangent** et **comment** : les co
 | v1.2 | 24/11/2026 | Équipe 06 (DATA + DEV) | Alignement sur le schéma réel `sae_301` (AlwaysData) : `nom_modele` dans `Dim_Modele`, identifiants numériques (`INT`) pour `id_culture` et `id_modele`, collation `utf8mb4_uca1400_ai_ci` sur `code_insee` et clé étrangère vers `Dim_Commune` |
 | v1.3 | 30/11/2026 | Équipe 06 (DATA + DEV) | Alignement Jalon 3 : ajout de `Dim_Temps` (4 horizons) et des 7 modèles dans `Dim_Modele`, ajout de `id_fait` (`AUTO_INCREMENT`) en clé primaire de `Fact_Indicateur`, sortie de `id_session` de la clé primaire (conservé en colonne indexée) et persistance transactionnelle (`DELETE` puis `INSERT`) |
 | v1.4 | 05/12/2026 | Équipe 06 (DATA) | Alignement sur le code et la base livrés au Jalon 3 : `id_utilisateur` en `VARCHAR(50)` comme dans `Script_v3.sql` ; ajout de la chaîne `calculer_et_enregistrer` (`data/chaine.py`) et de la ligne d'appel unique pour DEV ; paramètre facultatif `dims` ; décision 9 et limite connue sur la clé d'unicité sans `id_session` |
-| v2 | 10/12/2026 | Équipe 06 (DATA) | **Brouillon J4 :** ajout de `facteur_limitant` sur `viabilite`, de la fourchette multi-modèles (incertitude), et mise à jour de la clé d'unicité de `Fact_Indicateur` (RGPD, décision 9) ; `id_session` devient `NOT NULL` ; **verdict du bilan hydrique en écarts-types par rapport à la référence 1991-2020** (décision 10), nouvelle table `Ref_Bilan_Hydrique` et nouvelle méthode `lire_reference_bilan` de `dims` ; **les 2 modèles climatiques utilisés sont fixés** : `MRI_AGCM3_2_S` et `CMCC_CM2_VHR4` (décision 11) ; suite aux retours de DEV : `facteur_limitant` en liste et toujours présent (décision 12), fonction `calculer_fourchette` avec exemple de résultat et règle de verdict en cas de désaccord (décision 13), code d'erreur `MODELES_INVALIDES`, tableau des seuils par culture, tests 19 à 27 |
+| v2 | 10/12/2026 | Équipe 06 (DATA) | **Brouillon J4 :** ajout de `facteur_limitant` sur `viabilite`, de la fourchette multi-modèles (incertitude), et mise à jour de la clé d'unicité de `Fact_Indicateur` (RGPD, décision 9) ; `id_session` devient `NOT NULL` ; **verdict du bilan hydrique en écarts-types par rapport à la référence 1991-2020** (décision 10), nouvelle table `Ref_Bilan_Hydrique` et nouvelle méthode `lire_reference_bilan` de `dims` ; **les 2 modèles climatiques utilisés sont fixés** : `MRI_AGCM3_2_S` et `CMCC_CM2_VHR4` (décision 11) ; suite aux retours de DEV : `facteur_limitant` en liste et toujours présent (décision 12), fonction `calculer_fourchette` avec exemple de résultat et règle de verdict en cas de désaccord (décision 13), code d'erreur `MODELES_INVALIDES`, tableau des seuils par culture, tests 19 à 27 ; après la validation de DEV (10/12) : repli sur un seul modèle (décision 14), `jours_gel` viable sous 1 jour par an (décision 15, proposé), ordre de déploiement du SQL (partie E), script `verifier_modeles`, tests 28 à 30 |
 
 ---
 
@@ -226,12 +226,13 @@ Chaque indicateur reçoit un verdict calculé à partir de sa `valeur` (moyenne 
 
 | Indicateur | `viable` | `a_risque` | `non_viable` |
 |---|---|---|---|
-| `jours_gel` | `valeur == 0` | `0 < valeur <= 3` | `valeur > 3` |
+| `jours_gel` | `valeur < 1` | `1 <= valeur <= 3` | `valeur > 3` |
 | `stress_thermique` | `valeur <= 5` | `5 < valeur <= 15` | `valeur > 15` |
 | `gdd` | `valeur >= gdd_maturite_cj` | `0.90 * gdd_maturite_cj <= valeur < gdd_maturite_cj` | `valeur < 0.90 * gdd_maturite_cj` |
 | `bilan_hydrique` | `aggravation < 0.75 × σ` | `0.75 × σ <= aggravation <= 1.5 × σ` | `aggravation > 1.5 × σ` |
 
 - Si `gdd_maturite_cj` est `null` (ex. olivier), le verdict du `gdd` est `null`.
+- **Verdict du `jours_gel` (v2, décision 15, proposé) :** `valeur` est une moyenne par année. `viable` sous `1` jour de gel par an en moyenne : un seul jour de gel en 10 ans (`0.1` jour par an) est donc `viable`. `a_risque` de `1` à `3` jours inclus, `non_viable` au-delà. La règle précédente (`viable` seulement à `0`) classait `a_risque` le moindre jour de gel.
 - **Verdict du `bilan_hydrique` (v2, décision 10) :** il juge l'**aggravation** du bilan par rapport à la référence `1991-2020`, et non la taille du déficit.
   - `aggravation = bilan_moyen_mm − valeur` (en mm, `bilan_moyen_mm` lu dans `Ref_Bilan_Hydrique`). Positif = plus sec que la référence ; négatif = plus humide, donc `viable`.
   - `σ = ecart_type_mm` : écart-type d'échantillon (division par `n − 1`) des bilans annuels de `1991-2020`, c'est-à-dire la variation normale d'une année à l'autre.
@@ -263,12 +264,12 @@ La colonne `besoin_eau_mm` existe toujours dans `Dim_Culture`, mais le verdict n
 
 | Indicateur | `viable` | `a_risque` | `non_viable` | Origine |
 |---|---|---|---|---|
-| `jours_gel` | `0` jour | de `0` (exclu) à `3` jours | plus de `3` jours | choix de l'équipe, sans source externe |
+| `jours_gel` | moins de `1` jour | de `1` à `3` jours (inclus) | plus de `3` jours | choix de l'équipe (décision 15, proposé), sans source externe |
 | `stress_thermique` | jusqu'à `5` jours | de `5` (exclu) à `15` jours | plus de `15` jours | choix de l'équipe, sans source externe |
 | `gdd` | au moins `gdd_maturite_cj` | de `90 %` (inclus) à `100 %` (exclu) de `gdd_maturite_cj` | moins de `90 %` de `gdd_maturite_cj` | choix de l'équipe, sans source externe |
 | `bilan_hydrique` | aggravation sous `0.75 σ` | de `0.75 σ` à `1.5 σ` (inclus) | au-delà de `1.5 σ` | choix de l'équipe (décision 10), sans source externe |
 
-**Exemple de phrase d'explication** (vigne, `jours_gel` = `2.0`) : « 2 jours de gel par an en moyenne (`t_min` sous `-2 °C`) : à risque. Viable à 0 jour, non viable au-delà de 3. »
+**Exemple de phrase d'explication** (vigne, `jours_gel` = `2.0`) : « 2 jours de gel par an en moyenne (`t_min` sous `-2 °C`) : à risque. Viable sous 1 jour par an, non viable au-delà de 3. »
 
 **Révision demandée par le prof (maïs à Toulouse) :** faite, voir la décision 10 et les tests 14 à 18 (partie F). Le maïs à Toulouse n'est plus `non_viable` dès la référence.
 
@@ -281,7 +282,7 @@ Pour rendre visible l'incertitude des projections climatiques sur les courbes et
 | Modèle 1 | `MRI_AGCM3_2_S` | Modèle par défaut : c'est celui que `controllers/carte.py` utilise aujourd'hui. |
 | Modèle 2 | `CMCC_CM2_VHR4` | À ajouter à côté du premier. |
 
-**Vérification des données : ☐ à faire avant la validation.** D'après la page de documentation d'Open-Meteo, les 2 modèles fournissent les températures et les précipitations. Il reste à vérifier qu'ils répondent pour nos 10 communes : DATA lance `python -m scripts.precalculer_references MRI_AGCM3_2_S CMCC_CM2_VHR4` (le script affiche les communes en échec) et note le résultat ici.
+**Vérification des données : ☐ à faire avant la validation.** D'après la page de documentation d'Open-Meteo, les 2 modèles fournissent les températures et les précipitations. Il reste à vérifier qu'ils répondent pour nos 10 communes : DATA lance `python -m scripts.verifier_modeles` (n'écrit rien en base : une ligne par commune, modèle et horizon, avec les jours reçus, la part de jours inutilisables dans la fenêtre et `OK`, `A VERIFIER` ou `ECHEC`) et note le résultat ici. **Résultat : ☐ pas encore lancé.**
 
 Ce que DEV doit savoir pour ne pas se tromper :
 
@@ -385,6 +386,16 @@ Exemple (les 5 indicateurs sont toujours présents ; on n'en montre que 2). Ici 
 - Si `series_par_modele` n'a pas exactement les 2 clés ci-dessus : la fonction renvoie `{ "erreur": "MODELES_INVALIDES", "message": "…" }` (partie D) et n'enregistre rien.
 - Pour un indicateur donné, si l'un des 2 modèles renvoie une erreur de la partie D (ex. `DONNEES_INSUFFISANTES` pour un des modèles), l'entrée de cet indicateur est cette erreur (`{ "erreur": …, "message": … }`, le message contient le nom du modèle) et cet indicateur n'est enregistré pour **aucun** des 2 modèles. Les autres indicateurs ne sont pas touchés.
 
+
+#### Si un des 2 appels à l'API échoue (décision 14)
+
+Si l'API ne répond pas pour **un seul** des 2 modèles (délai dépassé ou erreur HTTP, après les nouvelles tentatives du client) :
+
+- DEV n'appelle **pas** `calculer_fourchette`. Il appelle `calculer_et_enregistrer` (fonction à un seul modèle, partie C) avec la série du modèle qui a répondu et son nom dans `modele`.
+- Il affiche les résultats de ce modèle comme d'habitude (format de la partie B), **sans** fourchette (il n'y a ni `min`, ni `max`, ni `accord`), avec la mention « un seul modèle disponible » (idéalement suivie du nom du modèle).
+- Seul ce modèle est enregistré dans `Fact_Indicateur` ; les lignes de l'autre modèle ne sont ni créées ni modifiées.
+- Si les **2** appels échouent : DEV affiche « données indisponibles » (partie D).
+- DEV ne doit jamais appeler `calculer_fourchette` avec une seule série : la fonction renvoie l'erreur `MODELES_INVALIDES`.
 ---
 
 ## Partie D — Les erreurs
@@ -499,6 +510,21 @@ INSERT INTO Fact_Indicateur (
 COMMIT;
 ```
 
+### Ordre de déploiement du changement de clé (décision 9)
+
+Deux changements vont ensemble : le script SQL (`id_session` dans la clé d'unicité et `id_session NOT NULL`) et le `DELETE` de `models/db.py` (il doit contenir `WHERE id_session = :id_session`).
+
+**L'ordre à respecter :**
+
+1. DATA lance `sql/migration_sigma_et_cle_session.sql` sur la base partagée (étape par étape, consignes dans le fichier) et **prévient DEV dès que c'est fait**.
+2. Ensuite seulement, le code avec le nouveau `DELETE` est fusionné dans `main` et déployé.
+
+**Pourquoi cet ordre :** une fois la migration faite, l'ancien code continue de marcher (son `DELETE` efface toujours les lignes de la combinaison, et la nouvelle clé accepte l'`INSERT`). À l'inverse, si le nouveau code passait avant la migration, l'ancienne clé (sans `id_session`) refuserait l'`INSERT` d'un deuxième visiteur sur la même combinaison, et l'enregistrement casserait.
+
+**Qui écrit le changement dans `models/db.py` :** DATA l'a déjà écrit et testé, avec la nouvelle fonction `enregistrer_reference_bilan` : deux petites lignes à changer dans le `DELETE` de `enregistrer_fact_indicateur` (le `WHERE` et le paramètre `id_session`). DEV **ne le modifie pas en parallèle** (sinon conflit à la fusion) : il relit et valide dans la Pull Request de DATA. Si DEV préfère l'écrire lui-même, il le dit avant l'ouverture de la Pull Request et DATA retire cette partie.
+
+La migration est écrite et vérifiée sur SQLite, **pas encore lancée sur MySQL (AlwaysData)**. Elle est donc « prête à lancer », pas « déjà appliquée ».
+
 ### Table de référence du bilan hydrique (`Ref_Bilan_Hydrique`)
 Une ligne par commune et par modèle, remplie à l'avance (et non à chaque demande, pour éviter de recharger 30 ans de météo et les erreurs « 429 » de l'API) :
 
@@ -562,6 +588,9 @@ Règle appliquée : `t_min < -2.0` (strictement).
 | **25** | **Fourchette : modèles invalides** | `series_par_modele` ne contient que `MRI_AGCM3_2_S` | erreur `MODELES_INVALIDES`, rien n'est enregistré |
 | **26** | **Fourchette : un modèle en erreur sur un indicateur** | la série CMCC a plus de 50 % de `null` dans la fenêtre | pour chaque indicateur concerné : erreur `DONNEES_INSUFFISANTES` (le message cite `CMCC_CM2_VHR4`), rien n'est enregistré pour cet indicateur ni pour MRI ; les indicateurs non concernés sont calculés et enregistrés normalement |
 | **27** | **Fourchette : enregistrement** | appel normal sur les 2 modèles | `Fact_Indicateur` reçoit une ligne par modèle et par indicateur (2 × 5 = 10 lignes), avec 2 `id_modele` différents et le même `id_session` |
+| **28** | **`jours_gel` : frontières du verdict** (`vigne`) | `valeur` : `0.0`, `0.9`, `1.0`, `3.0`, `3.1` jours | `viable`, `viable`, `a_risque` (pile `1`), `a_risque` (pile `3`), `non_viable` |
+| **29** | **`jours_gel` : un seul jour de gel en 10 ans** (`vigne`, `seuil_gel_c = -2.0`) | 10 années de jours valides sans gel, sauf un seul jour avec `t_min = -3.0` dans toute la période | `valeur = 0.1` jour, `nb_annees = 10`, `verdict = "viable"` (l'ancienne règle donnait `a_risque`) |
+| **30** | **Repli : un seul modèle disponible** (test côté DEV) | l'appel API de CMCC échoue, celui de MRI réussit | DEV appelle `calculer_et_enregistrer` avec la série MRI et `modele = "MRI_AGCM3_2_S"` : 5 résultats au format de la partie B, 5 lignes enregistrées (un seul `id_modele`), mention « un seul modèle disponible », ni `min`, ni `max`, ni `accord` |
 
 ---
 
@@ -577,11 +606,13 @@ Règle appliquée : `t_min < -2.0` (strictement).
 | 6 | Quelles règles de verdict ? | **Seuils de la partie C** | Règle déterministe validée par DATA pour le MVP. | ☑ |
 | 7 | Codes d'erreur et règle des 50 % ? | **Liste de la partie D** | Permet une gestion propre des séries incomplètes ou invalides. | ☑ |
 | 8 | Ajouter `plafond_gdd_c` (`Dim_Culture`) et `latitude` (`Dim_Commune`) ? | **Oui** | Indispensables pour le calcul du GDD plafonné (maïs) et de l'ET0 (Hargreaves). | ☑ |
-| 9 | Que contient la clé d'unicité de `Fact_Indicateur` ? | **`(id_session, code_insee, id_culture, id_modele, id_temps, indicateur)`** | Isolation par session et effacement RGPD ciblé (`WHERE id_session = ...`) sans écraser les calculs d'un autre visiteur. Impact `models/db.py` : ajouter `id_session` dans la contrainte `UNIQUE` et dans le `DELETE` avant `INSERT`. | ☐ à valider avec DEV |
-| 10 | Comment juge-t-on le verdict du `bilan_hydrique` ? | **Aggravation par rapport à la référence `1991-2020`, en écarts-types (σ) du bilan annuel : `viable` sous `0.75 σ`, `a_risque` jusqu'à `1.5 σ`, `non_viable` au-delà** | L'ancienne règle (déficit comparé à `besoin_eau_mm`) classait le maïs à Toulouse `non_viable` dès la référence (`-299` mm) : le verdict ne mesurait pas l'effet du climat futur (retour du jalon 3). Seuils choisis par l'équipe, sans source externe. Impact : table `Ref_Bilan_Hydrique`, `dims.lire_reference_bilan`, `scripts/precalculer_references.py`. | ☑ DATA (10/12) · ☐ à valider avec DEV |
-| 11 | Quels modèles climatiques utilise-t-on pour la fourchette (incertitude) ? | **2 modèles : `MRI_AGCM3_2_S` et `CMCC_CM2_VHR4`** (les 5 autres de `Dim_Modele` ne sont pas utilisés) | DEV doit connaître les noms exacts pour faire un appel par modèle et ne pas enregistrer une série sous le mauvais modèle. Impact : 2 appels par combinaison, une ligne de `Ref_Bilan_Hydrique` par commune et par modèle. | ☑ DATA (10/12) · ☐ données des 2 modèles à vérifier (10 communes) · ☐ à valider avec DEV |
+| 9 | Que contient la clé d'unicité de `Fact_Indicateur` ? | **`(id_session, code_insee, id_culture, id_modele, id_temps, indicateur)`** | Isolation par session et effacement RGPD ciblé (`WHERE id_session = ...`) sans écraser les calculs d'un autre visiteur. Impact `models/db.py` : ajouter `id_session` dans la contrainte `UNIQUE` et dans le `DELETE` avant `INSERT`. | ☑ DEV (10/12) · ☐ ordre de déploiement à caler (partie E) |
+| 10 | Comment juge-t-on le verdict du `bilan_hydrique` ? | **Aggravation par rapport à la référence `1991-2020`, en écarts-types (σ) du bilan annuel : `viable` sous `0.75 σ`, `a_risque` jusqu'à `1.5 σ`, `non_viable` au-delà** | L'ancienne règle (déficit comparé à `besoin_eau_mm`) classait le maïs à Toulouse `non_viable` dès la référence (`-299` mm) : le verdict ne mesurait pas l'effet du climat futur (retour du jalon 3). Seuils choisis par l'équipe, sans source externe. Impact : table `Ref_Bilan_Hydrique`, `dims.lire_reference_bilan`, `scripts/precalculer_references.py`. | ☑ DATA (10/12) · ☑ DEV sur le principe (10/12) · ☐ cas du gel à régler (décision 15) |
+| 11 | Quels modèles climatiques utilise-t-on pour la fourchette (incertitude) ? | **2 modèles : `MRI_AGCM3_2_S` et `CMCC_CM2_VHR4`** (les 5 autres de `Dim_Modele` ne sont pas utilisés) | DEV doit connaître les noms exacts pour faire un appel par modèle et ne pas enregistrer une série sous le mauvais modèle. Impact : 2 appels par combinaison, une ligne de `Ref_Bilan_Hydrique` par commune et par modèle. | ☑ DATA (10/12) · ☑ DEV (10/12) · ☐ données des 2 modèles à vérifier (10 communes) |
 | 12 | Quel format pour `facteur_limitant` ? | **Une liste de textes** (`["gdd", "bilan_hydrique"]`), même pour un seul responsable ; `null` s'il n'y en a pas ; le champ est toujours présent (14 champs), `null` pour les 4 indicateurs autres que `viabilite` | Proposition de DEV (10/12). Un type unique (liste ou `null`) évite à DEV de traiter tantôt un texte, tantôt une liste. Non stocké dans `Fact_Indicateur`. | ☑ DEV (10/12) · ☐ à confirmer DATA |
-| 13 | Comment obtient-on et affiche-t-on la fourchette entre 2 modèles ? | **Fonction `calculer_fourchette(series_par_modele, code_culture, horizon, id_session, id_utilisateur=None)`** ; résultat `min` / `max` / `verdict` (le plus défavorable) / `accord` / `par_modele` ; en cas de désaccord on affiche le verdict le plus défavorable avec la mention « les modèles ne sont pas d'accord » | Répond aux 4 questions de DEV (fonction et paramètres, exemple de résultat, 2 modèles fermes, verdict en cas de désaccord). Impact code : nouvelle fonction dans `data/chaine.py`, nouveau code d'erreur `MODELES_INVALIDES`, 2 appels à l'API côté DEV. | ☐ à valider avec DEV |
+| 13 | Comment obtient-on et affiche-t-on la fourchette entre 2 modèles ? | **Fonction `calculer_fourchette(series_par_modele, code_culture, horizon, id_session, id_utilisateur=None)`** ; résultat `min` / `max` / `verdict` (le plus défavorable) / `accord` / `par_modele` ; en cas de désaccord on affiche le verdict le plus défavorable avec la mention « les modèles ne sont pas d'accord » | Répond aux 4 questions de DEV (fonction et paramètres, exemple de résultat, 2 modèles fermes, verdict en cas de désaccord). Impact code : nouvelle fonction dans `data/chaine.py`, nouveau code d'erreur `MODELES_INVALIDES`, 2 appels à l'API côté DEV. | ☑ DEV (10/12) · ☐ à confirmer DATA |
+| 14 | Que fait DEV si l'API échoue pour un seul des 2 modèles ? | **Il affiche un seul modèle** avec `calculer_et_enregistrer` (fonction à un seul modèle) et la mention « un seul modèle disponible » ; pas de fourchette. Si les 2 échouent : « données indisponibles ». | Proposition de DEV (10/12) : l'utilisateur voit un résultat plutôt qu'une erreur, et l'absence de fourchette est dite clairement. Voir partie C, « Si un des 2 appels à l'API échoue ». | ☑ DEV (10/12) · ☐ à confirmer DATA |
+| 15 | Quand le `jours_gel` est-il `viable` ? | **`valeur < 1` jour par an en moyenne** (au lieu de `valeur == 0`) ; `a_risque` de `1` à `3` jours inclus ; `non_viable` au-delà de `3`. *Proposition de DATA.* | Avec `valeur == 0`, un seul jour de gel en 10 ans (`0.1` jour par an) donnait `a_risque` : cas relevé par DEV, qui indique que le prof l'a aussi cité pour le maïs à Toulouse. Le seuil de `1` jour par an est un choix de l'équipe, sans source externe. | ☐ à valider (DATA et DEV) |
 
 ---
 
@@ -592,6 +623,7 @@ Règle appliquée : `t_min < -2.0` (strictement).
 - **`bilan_hydrique`** : l'ET0 de Hargreaves est celle d'une surface de référence, pas la consommation d'une culture donnée (pas de coefficient cultural Kc) : le déficit en mm n'est donc pas un besoin d'irrigation réel, et le verdict juge seulement son **évolution**. Un gros déficit stable est `viable` ; le déficit en mm reste affiché pour que cela se voie.
 - **Seuils du verdict du `bilan_hydrique`** (`0.75 σ` et `1.5 σ`) : choix de l'équipe, sans source externe. Avec seulement 2 modèles et 10 années par horizon, les écarts observés restent proches de la variation naturelle d'une année à l'autre ; la comparaison des 2 modèles (incertitude) sert à le vérifier.
 - **`facteur_limitant`** n'est pas stocké en base : il est recalculé à chaque appel. Si DEV veut l'historiser, il faudra une colonne dans `Fact_Indicateur` (donc un nouveau script SQL).
+- **Fenêtre commune à toutes les cultures** (1er avril → 31 octobre) : elle peut compter des gelées d'avril qui n'atteignent pas une culture pas encore semée (ex. le maïs). La tolérance de `1` jour par an (décision 15) atténue le problème sans le résoudre ; la fenêtre par culture (plan J4.1) reste à faire.
 - **Deux modèles = une fourchette minimale**, pas une probabilité : 2 valeurs donnent un écart, pas une marge d'erreur statistique.
 - **Référence précalculée** : il faut une ligne de `Ref_Bilan_Hydrique` par commune **et par modèle** utilisé ; sans elle, le verdict du bilan est `null`. Après chaque `Script_v3.sql`, relancer `python -m scripts.precalculer_references MRI_AGCM3_2_S CMCC_CM2_VHR4` (sans argument, le script ne fait que `MRI_AGCM3_2_S`).
 
