@@ -101,7 +101,7 @@ print("TEST 7-8 : entrées invalides refusées sans appel réseau OK")
 # Test 9 : API indisponible (délai dépassé 3 fois) -> message clair
 api = FausseAPI(URLError("timeout"), URLError("timeout"), URLError("timeout"))
 e = doit_echouer(lambda: appeler(api))
-assert e.message == client.MESSAGE_INDISPONIBLE and api.nb_appels == 3
+assert e.message == client.MESSAGE_PANNE and api.nb_appels == 3
 print("TEST 9 : API indisponible -> message clair après 3 essais OK")
 
 # Test 10 : HTTP 429 puis réponse correcte -> la nouvelle tentative réussit
@@ -163,6 +163,28 @@ try:
 finally:
     cache.lire_cache = lire_original
 print("TEST 14 : lecture du cache impossible -> appel à l'API OK")
+
+# Test 15 : 429 avec un Retry-After long -> on s'arrête tout de suite, message « trop de demandes »
+vider_cache()
+api = FausseAPI(HTTPError("url", 429, "Too Many Requests", {"Retry-After": "120"}, None))
+e = doit_echouer(lambda: appeler(api))
+assert e.message == client.MESSAGE_QUOTA and api.nb_appels == 1
+print("TEST 15 : 429 avec Retry-After long -> arrêt et message de quota OK")
+
+# Test 16 : 429 avec un Retry-After court -> on attend ce délai-là, puis on réessaie
+vider_cache()
+attentes = []
+api = FausseAPI(HTTPError("url", 429, "Too Many Requests", {"Retry-After": "2"}, None), reponse())
+s = obtenir_serie("51454", M, "2050", lire_coordonnees=REIMS, ouvrir_url=api, attendre=attentes.append)
+assert len(s) == 2 and attentes == [2]
+print("TEST 16 : 429 avec Retry-After court -> attente respectée puis succès OK")
+
+# Test 17 : erreur 503 répétée -> message « le service ne répond pas »
+vider_cache()
+api = FausseAPI(*[HTTPError("url", 503, "Service Unavailable", None, None)] * 3)
+e = doit_echouer(lambda: appeler(api))
+assert e.message == client.MESSAGE_PANNE and api.nb_appels == 3
+print("TEST 17 : erreur 503 -> message de panne après 3 essais OK")
 
 vider_cache()
 print("\nTous les tests du client API sont passés.")

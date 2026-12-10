@@ -17,6 +17,9 @@ URL_API = "https://climate-api.open-meteo.com/v1/climate"
 DELAI_MAX_S = 20                
 ATTENTES_RETENTATIVES_S = [1, 2]  
 MESSAGE_INDISPONIBLE = "Les données climatiques sont momentanément indisponibles. Veuillez réessayer."
+MESSAGE_QUOTA = "Le service climatique reçoit trop de demandes pour le moment. Réessayez dans quelques minutes."
+MESSAGE_PANNE = "Le service climatique ne répond pas pour le moment. Réessayez un peu plus tard."
+ATTENTE_MAX_RETRY_AFTER_S = 5     # au-delà, on ne fait pas attendre le visiteur
 
 # Horizons du contrat (partie C) -> dates demandées à l'API
 HORIZONS = {
@@ -76,27 +79,51 @@ def lire_coordonnees_en_base(code_insee):
     return float(ligne.latitude), float(ligne.longitude)
 
 
-# Appel à Open-Meteo avec délai et nouvelles tentatives 
+def lire_retry_after(erreur):
+    """Nombre de secondes demandé par l'API dans l'en-tête Retry-After, ou None s'il n'y en a pas."""
+    en_tetes = getattr(erreur, "headers", None)
+    valeur = en_tetes.get("Retry-After") if en_tetes else None
+    try:
+        return max(0, int(valeur))
+    except (TypeError, ValueError):
+        return None
+
+
 def appeler_api(parametres, ouvrir_url=urlopen, attendre=time.sleep):
     """Appelle l'API et renvoie le JSON décodé.
-    Nouvelle tentative seulement si : délai dépassé, réseau coupé, HTTP 429 ou 5xx."""
+    Nouvelle tentative seulement si : délai dépassé, réseau coupé, HTTP 429 ou 5xx.
+    Sur un 429, on respecte l'attente demandée par l'API (Retry-After) si elle est courte."""
     url = URL_API + "?" + urlencode(parametres)
-    derniere_erreur = ""
+    message, detail = MESSAGE_PANNE, ""
+    attente_demandee = None
     for tentative in range(len(ATTENTES_RETENTATIVES_S) + 1):
         if tentative > 0:
-            attendre(ATTENTES_RETENTATIVES_S[tentative - 1])
+            if attente_demandee is not None:
+                attendre(attente_demandee)                       # le délai demandé par l'API
+            else:
+                attendre(ATTENTES_RETENTATIVES_S[tentative - 1])  # 1 s, puis 2 s
+        attente_demandee = None
         try:
             with ouvrir_url(url, timeout=DELAI_MAX_S) as reponse:
                 return json.load(reponse)
         except HTTPError as erreur:
-            derniere_erreur = f"HTTP {erreur.code}"
-            if erreur.code != 429 and erreur.code < 500:
-                break                  
+            detail = f"HTTP {erreur.code}"
+            if erreur.code == 429:
+                message = MESSAGE_QUOTA
+                attente_demandee = lire_retry_after(erreur)
+                if attente_demandee is not None and attente_demandee > ATTENTE_MAX_RETRY_AFTER_S:
+                    detail += f" (Retry-After {attente_demandee} s)"
+                    break                     # trop long pour faire attendre un visiteur
+            elif erreur.code >= 500:
+                message = MESSAGE_PANNE
+            else:
+                message = MESSAGE_INDISPONIBLE
+                break                         # autre erreur 4xx : notre demande est fausse
         except (URLError, TimeoutError) as erreur:
-            derniere_erreur = f"réseau / délai dépassé : {erreur}"
+            message, detail = MESSAGE_PANNE, f"réseau / délai dépassé : {erreur}"
         except json.JSONDecodeError:
             raise ClientAPIErreur(MESSAGE_INDISPONIBLE, "réponse qui n'est pas du JSON")
-    raise ClientAPIErreur(MESSAGE_INDISPONIBLE, derniere_erreur)
+    raise ClientAPIErreur(message, detail)
 
 
 # Conversion au format du contrat 
