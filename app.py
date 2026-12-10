@@ -2,7 +2,7 @@
 import os
 from datetime import timedelta
 from flask import Flask
-from config import Config
+from config import Config, EN_PRODUCTION
 from controllers.accueil import bp_accueil
 from controllers.carte import bp_carte
 from controllers.tableau import bp_tableau
@@ -25,6 +25,24 @@ def initialiser_identite_visiteur():
     """Crée ou récupère l'identifiant anonyme du visiteur."""
     obtenir_id_session()
 
+@app.after_request
+def ajouter_entetes_securite(reponse):
+    """Ajoute des consignes de sécurité à chaque réponse envoyée au navigateur."""
+    # Le navigateur ne doit pas « deviner » le type d'un fichier (un texte ne devient pas un script)
+    reponse.headers["X-Content-Type-Options"] = "nosniff"
+    # Interdit d'afficher le site dans un cadre (iframe) d'un autre site : protection contre le « clickjacking »
+    reponse.headers["X-Frame-Options"] = "DENY"
+    # Quand on clique sur un lien externe, on n'envoie pas l'adresse de la page d'où l'on vient
+    reponse.headers["Referrer-Policy"] = "same-origin"
+    # Le navigateur ne charge que des fichiers venant de notre propre site (pas de script extérieur)
+    reponse.headers["Content-Security-Policy"] = (
+        "default-src 'self'; img-src 'self' data:; frame-ancestors 'none'; "
+        "base-uri 'self'; form-action 'self'"
+    )
+    if EN_PRODUCTION:
+        # En ligne : le navigateur utilisera toujours HTTPS pour ce site pendant un an
+        reponse.headers["Strict-Transport-Security"] = "max-age=31536000"
+    return reponse
 
 @app.context_processor
 def inject_base_url():
