@@ -1,9 +1,9 @@
 # Contrat d'interface DEV ↔ DATA
 
 - **Projet :** SAÉ 3.01 « Climat & Cultures » — Équipe 06
-- **Version :** v1.4
-- **Date :** 05/12/2026
-- **Statut :** v1.3 validée ensemble (DEV + DATA) ; v1.4 mise à jour par DATA pour décrire le code et la base tels qu'ils sont, à faire valider par DEV — Jalon 3 (Sprint 1)
+- **Version :** v1.5 (Brouillon)
+- **Date :** 10/12/2026
+- **Statut :** Brouillon rédigé par DATA (Jalon 4), à valider avec DEV
 
 Ce document définit **ce que DEV et DATA s'échangent** et **comment** : les colonnes, la fonction à appeler, les règles de calcul, les erreurs, la structure de `Fact_Indicateur`, l'identité de l'utilisateur (RGPD), et les jeux de test validés. Si une règle change, on modifie **ce fichier d'abord**, puis le code.
 
@@ -15,6 +15,7 @@ Ce document définit **ce que DEV et DATA s'échangent** et **comment** : les co
 | v1.2 | 24/11/2026 | Équipe 06 (DATA + DEV) | Alignement sur le schéma réel `sae_301` (AlwaysData) : `nom_modele` dans `Dim_Modele`, identifiants numériques (`INT`) pour `id_culture` et `id_modele`, collation `utf8mb4_uca1400_ai_ci` sur `code_insee` et clé étrangère vers `Dim_Commune` |
 | v1.3 | 30/11/2026 | Équipe 06 (DATA + DEV) | Alignement Jalon 3 : ajout de `Dim_Temps` (4 horizons) et des 7 modèles dans `Dim_Modele`, ajout de `id_fait` (`AUTO_INCREMENT`) en clé primaire de `Fact_Indicateur`, sortie de `id_session` de la clé primaire (conservé en colonne indexée) et persistance transactionnelle (`DELETE` puis `INSERT`) |
 | v1.4 | 05/12/2026 | Équipe 06 (DATA) | Alignement sur le code et la base livrés au Jalon 3 : `id_utilisateur` en `VARCHAR(50)` comme dans `Script_v3.sql` ; ajout de la chaîne `calculer_et_enregistrer` (`data/chaine.py`) et de la ligne d'appel unique pour DEV ; paramètre facultatif `dims` ; décision 9 et limite connue sur la clé d'unicité sans `id_session` |
+| v1.5 | 10/12/2026 | Équipe 06 (DATA) | **Brouillon J4 :** ajout de `facteur_limitant` sur `viabilite`, de la fourchette multi-modèles (incertitude), et proposition de mise à jour de la clé d'unicité de `Fact_Indicateur` (RGPD) |
 
 ---
 
@@ -106,6 +107,7 @@ Un résultat = **un indicateur agrégé (moyenne annuelle sur l'horizon)**, pour
 | `valeur` | nombre décimal ou `null` | `2.0` | **moyenne par année** sur la période ; `null` pour `viabilite` |
 | `unite` | texte ou `null` | `"jours"` | `"jours"`, `"°C·j"`, `"mm"` ; `null` pour `viabilite` |
 | `verdict` | texte ou `null` | `"a_risque"` | `"viable"`, `"a_risque"`, `"non_viable"` ou `null` (partie C) |
+| `facteur_limitant` | texte ou `null` | `"bilan_hydrique"` | Présent pour `indicateur = "viabilite"` : nom du ou des indicateurs responsables du verdict le plus défavorable (`null` si tous sont `viable` ou `null`) |
 | `nb_annees` | nombre entier | `1` | nombre d'années qui ont au moins un jour valide dans la fenêtre |
 | `nb_jours_ignores` | nombre entier | `0` | jours de la fenêtre écartés à cause d'une valeur `null` |
 
@@ -130,7 +132,6 @@ Exemple :
 ```
 
 ---
-
 ## Partie C — Comment DEV appelle DATA, et comment DATA calcule
 
 ### L'appel
@@ -208,7 +209,14 @@ Chaque indicateur reçoit un verdict calculé à partir de sa `valeur` (moyenne 
 
 - Si `gdd_maturite_cj` est `null` (ex. olivier), le verdict du `gdd` est `null`.
 - `viabilite` : la fonction évalue les 4 indicateurs et retourne **le verdict le plus défavorable** (`non_viable` > `a_risque` > `viable`). Pour `viabilite`, `valeur` et `unite` valent `null`, et `nb_jours_ignores` est le maximum des quatre.
+- **Facteur limitant (`facteur_limitant`, brouillon v1.5) :** pour `viabilite`, indique le ou les indicateurs responsables du verdict le plus défavorable (`null` si tous les indicateurs évalués sont `viable` ou `null`).
 
+### Incertitude : fourchette entre modèles (brouillon v1.5)
+
+Pour rendre visible l'incertitude des projections climatiques sur les courbes et les cartes, chaque combinaison `(code_insee, id_culture, horizon)` est calculée sur **au moins 2 modèles climatiques** distincts présents dans `Dim_Modele` (par exemple `MRI_AGCM3_2_S` et `CMCC_CM2_VHR4`).
+
+- **Base (`Fact_Indicateur`) :** chaque modèle est enregistré séparément avec son propre `id_modele`.
+- **Sortie vers DEV :** pour chaque indicateur, l'extraction fournit la fourchette entre modèles (`min` et `max`, et éventuellement le détail par modèle) afin que DEV puisse afficher l'écart entre modèles plutôt qu'une valeur unique.
 ---
 
 ## Partie D — Les erreurs
@@ -276,7 +284,7 @@ DATA manipule les identifiants métier ; DEV est responsable de la conversion ve
 
 ### Granularité de `Fact_Indicateur`
 Conformément au schéma en étoile, **une ligne de `Fact_Indicateur` stocke le résultat agrégé (moyenne annuelle sur l'horizon) d'un indicateur**, et **non** des valeurs ou booléens journaliers.
-La clé primaire technique est `id_fait` (`AUTO_INCREMENT`). `id_session` est conservé comme colonne indexée (hors clé primaire) et l'unicité métier est assurée sur `(code_insee, id_culture, id_modele, id_temps, indicateur)`.
+La clé primaire technique est `id_fait` (`AUTO_INCREMENT`). L'unicité métier est assurée sur `(id_session, code_insee, id_culture, id_modele, id_temps, indicateur)` afin d'isoler chaque session (RGPD).
 
 | Colonne | Type SQL | Clé / Contrainte | Description |
 |---|---|---|---|
@@ -302,7 +310,8 @@ Après calcul par DATA, l'enregistrement remplace la ligne existante pour la com
 START TRANSACTION;
 
 DELETE FROM Fact_Indicateur
-WHERE code_insee = :code_insee
+WHERE id_session = :id_session
+  AND code_insee = :code_insee
   AND id_culture = :id_culture
   AND id_modele  = :id_modele
   AND id_temps   = :id_temps
@@ -371,7 +380,7 @@ Règle appliquée : `t_min < -2.0` (strictement).
 | 6 | Quelles règles de verdict ? | **Seuils de la partie C** | Règle déterministe validée par DATA pour le MVP. | ☑ |
 | 7 | Codes d'erreur et règle des 50 % ? | **Liste de la partie D** | Permet une gestion propre des séries incomplètes ou invalides. | ☑ |
 | 8 | Ajouter `plafond_gdd_c` (`Dim_Culture`) et `latitude` (`Dim_Commune`) ? | **Oui** | Indispensables pour le calcul du GDD plafonné (maïs) et de l'ET0 (Hargreaves). | ☑ |
-| 9 | Que contient la clé d'unicité de `Fact_Indicateur` ? | **`(code_insee, id_culture, id_modele, id_temps, indicateur)`, sans `id_session`** | Une seule ligne par combinaison métier ; `id_session` reste une colonne indexée. Conséquence : si deux visiteurs calculent la même combinaison, la dernière ligne remplace l'autre et porte l'`id_session` du dernier. | ☐ à valider avec DEV |
+| 9 | Que contient la clé d'unicité de `Fact_Indicateur` ? | **`(id_session, code_insee, id_culture, id_modele, id_temps, indicateur)`** | Isolation par session et effacement RGPD ciblé (`WHERE id_session = ...`) sans écraser les calculs d'un autre visiteur. Impact `models/db.py` : ajouter `id_session` dans la contrainte `UNIQUE` et dans le `DELETE` avant `INSERT`. | ☐ à valider avec DEV |
 
 ---
 
@@ -379,4 +388,4 @@ Règle appliquée : `t_min < -2.0` (strictement).
 
 - **Le blé tendre d'hiver** a un cycle à cheval sur deux années civiles (semis en octobre, récolte en juillet) : la fenêtre `1er avril → 31 octobre` ne couvre qu'une partie de son cycle. Le MVP s'appuie en priorité sur la **vigne** et le **maïs grain**.
 - **`jours_gel`** mesure un nombre cumulé de jours sous le seuil sur la fenêtre, sans pondération par stade phénologique (débourrement, floraison), qui pourra être affinée en Sprint 2.
-- **Isolation par session et effacement :** comme la clé d'unicité ne contient pas `id_session` (décision 9), une même combinaison calculée par deux visiteurs ne donne qu'une ligne, qui appartient au dernier. L'effacement `WHERE id_session = …` peut donc supprimer une ligne qu'un autre visiteur avait aussi demandée, et un visiteur peut perdre une ligne remplacée par un autre. À reprendre au sprint 2 avec les mesures RGPD (requêtes d'isolation et d'effacement).
+
