@@ -1,7 +1,7 @@
 # Contrat d'interface DEV ↔ DATA
 
 - **Projet :** SAÉ 3.01 « Climat & Cultures » — Équipe 06
-- **Version :** v1.5 (Brouillon)
+- **Version :** v2 (Brouillon)
 - **Date :** 10/12/2026
 - **Statut :** Brouillon rédigé par DATA (Jalon 4), à valider avec DEV
 
@@ -15,7 +15,7 @@ Ce document définit **ce que DEV et DATA s'échangent** et **comment** : les co
 | v1.2 | 24/11/2026 | Équipe 06 (DATA + DEV) | Alignement sur le schéma réel `sae_301` (AlwaysData) : `nom_modele` dans `Dim_Modele`, identifiants numériques (`INT`) pour `id_culture` et `id_modele`, collation `utf8mb4_uca1400_ai_ci` sur `code_insee` et clé étrangère vers `Dim_Commune` |
 | v1.3 | 30/11/2026 | Équipe 06 (DATA + DEV) | Alignement Jalon 3 : ajout de `Dim_Temps` (4 horizons) et des 7 modèles dans `Dim_Modele`, ajout de `id_fait` (`AUTO_INCREMENT`) en clé primaire de `Fact_Indicateur`, sortie de `id_session` de la clé primaire (conservé en colonne indexée) et persistance transactionnelle (`DELETE` puis `INSERT`) |
 | v1.4 | 05/12/2026 | Équipe 06 (DATA) | Alignement sur le code et la base livrés au Jalon 3 : `id_utilisateur` en `VARCHAR(50)` comme dans `Script_v3.sql` ; ajout de la chaîne `calculer_et_enregistrer` (`data/chaine.py`) et de la ligne d'appel unique pour DEV ; paramètre facultatif `dims` ; décision 9 et limite connue sur la clé d'unicité sans `id_session` |
-| v1.5 | 10/12/2026 | Équipe 06 (DATA) | **Brouillon J4 :** ajout de `facteur_limitant` sur `viabilite`, de la fourchette multi-modèles (incertitude), et proposition de mise à jour de la clé d'unicité de `Fact_Indicateur` (RGPD) |
+| v2 | 10/12/2026 | Équipe 06 (DATA) | **Brouillon J4 :** ajout de `facteur_limitant` sur `viabilite`, de la fourchette multi-modèles (incertitude), et mise à jour de la clé d'unicité de `Fact_Indicateur` (RGPD, décision 9) ; `id_session` devient `NOT NULL` ; **verdict du bilan hydrique en écarts-types par rapport à la référence 1991-2020** (décision 10), nouvelle table `Ref_Bilan_Hydrique` et nouvelle méthode `lire_reference_bilan` de `dims` ; **les 2 modèles climatiques utilisés sont fixés** : `MRI_AGCM3_2_S` et `CMCC_CM2_VHR4` (décision 11) |
 
 ---
 
@@ -51,8 +51,9 @@ La base de données partagée est déployée sur **AlwaysData** (MySQL). Les val
 |---|---|---|
 | `Dim_Culture` | `id_culture` (`INT`), `code_culture` (`VARCHAR`), `nom_culture`, `t_base_c`, `plafond_gdd_c`, `gdd_maturite_cj`, `seuil_gel_c`, `seuil_stress_thermique_c`, `besoin_eau_mm` | `id_culture` est la clé primaire entière ; `code_culture` porte l'identifiant métier passé dans l'appel (`ble_tendre`, `mais_grain`, `tournesol`, `vigne`, `pomme_de_terre`, `olivier`). `plafond_gdd_c` vaut `30` pour le maïs et `null` pour les autres cultures. `gdd_maturite_cj` peut être `null` (ex. olivier). |
 | `Dim_Commune` | `code_insee`, `nom_commune`, `latitude`, `longitude` | `code_insee` en `VARCHAR(5)` (10 communes du périmètre MVP, certains codes commencent par `0`). La latitude (en degrés décimaux, nord positif) sert au calcul de l'ET0. |
-| `Dim_Modele` | `id_modele` (`INT`), `nom_modele` | `id_modele` est en `INT` ; `nom_modele` contient les 7 modèles climatiques de la Climate Change API d'Open-Meteo (`CMCC_CM2_VHR4`, `FGOALS_f3_H`, `HiRAM_SIT_HR`, `MRI_AGCM3_2_S`, `EC_Earth3P_HR`, `MPI_ESM1_2_XR`, `NICAM16_8S`). |
+| `Dim_Modele` | `id_modele` (`INT`), `nom_modele` | `id_modele` est en `INT` ; `nom_modele` contient les 7 modèles climatiques de la Climate Change API d'Open-Meteo (`CMCC_CM2_VHR4`, `FGOALS_f3_H`, `HiRAM_SIT_HR`, `MRI_AGCM3_2_S`, `EC_Earth3P_HR`, `MPI_ESM1_2_XR`, `NICAM16_8S`). **Seuls 2 sont utilisés : `MRI_AGCM3_2_S` et `CMCC_CM2_VHR4`** (décision 11, partie C). |
 | `Dim_Temps` | `id_temps` (`INT`), `horizon`, `annee_debut`, `annee_fin` | Contient les 4 horizons du projet : `reference` (`1991-2020`), `2030` (`2021-2030`), `2040` (`2031-2040`) et `2050` (`2041-2050`). |
+| `Ref_Bilan_Hydrique` | `code_insee`, `id_modele`, `bilan_moyen_mm`, `ecart_type_mm`, `nb_annees`, `date_calcul` | Une ligne par commune et par modèle : bilan hydrique moyen de `1991-2020` et son écart-type d'une année à l'autre. Précalculée par `python -m scripts.precalculer_references` ; sert au verdict du `bilan_hydrique` (partie C). |
 
 Identifiants métier des cultures (`code_culture`) : texte en minuscules, sans accent (`ble_tendre`, `mais_grain`, `tournesol`, `vigne`, `pomme_de_terre`, `olivier`).
 
@@ -101,7 +102,7 @@ Un résultat = **un indicateur agrégé (moyenne annuelle sur l'horizon)**, pour
 | `code_insee` | texte | `"51454"` | le même que dans la série |
 | `id_culture` | texte | `"vigne"` | un identifiant de `Dim_Culture` |
 | `horizon` | texte | `"2050"` | `"2030"`, `"2040"`, `"2050"` ou `"reference"` |
-| `modele` | texte | `"MRI_AGCM3_2_S"` | un modèle de `Dim_Modele` |
+| `modele` | texte | `"MRI_AGCM3_2_S"` | un modèle de `Dim_Modele` ; les 2 modèles utilisés sont `"MRI_AGCM3_2_S"` et `"CMCC_CM2_VHR4"` (partie C, « Incertitude ») |
 | `periode` | texte | `"2041-2050"` | les années réellement visées (partie C) |
 | `indicateur` | texte | `"jours_gel"` | `"jours_gel"`, `"gdd"`, `"stress_thermique"`, `"bilan_hydrique"`, `"viabilite"` |
 | `valeur` | nombre décimal ou `null` | `2.0` | **moyenne par année** sur la période ; `null` pour `viabilite` |
@@ -132,6 +133,7 @@ Exemple :
 ```
 
 ---
+
 ## Partie C — Comment DEV appelle DATA, et comment DATA calcule
 
 ### L'appel
@@ -146,7 +148,7 @@ calculer_indicateur(serie, id_culture, indicateur, horizon, modele, identite) ->
 | `id_culture` | la culture choisie | `"vigne"` |
 | `indicateur` | l'indicateur voulu | `"jours_gel"` |
 | `horizon` | l'horizon voulu | `"2050"` |
-| `modele` | le modèle utilisé pour la série | `"MRI_AGCM3_2_S"` |
+| `modele` | le modèle qui a fourni la série (`"MRI_AGCM3_2_S"` ou `"CMCC_CM2_VHR4"`) | `"MRI_AGCM3_2_S"` |
 | `identite` | l'utilisateur (partie E) | `{ "id_session": "a3f9…", "id_utilisateur": null }` |
 
 DEV **ne passe pas** les seuils de la culture ni la latitude : la fonction les lit directement en base dans `Dim_Culture` et `Dim_Commune`. Les identifiants de connexion AlwaysData sont stockés uniquement dans un fichier `.env` local **exclu de Git** (`.gitignore`).
@@ -161,7 +163,7 @@ calculer_et_enregistrer(serie, code_culture, horizon, modele, id_session, id_uti
 
 Elle calcule les 5 résultats (`jours_gel`, `gdd`, `stress_thermique`, `bilan_hydrique`, `viabilite`), enregistre chaque résultat valide dans `Fact_Indicateur` en appelant `enregistrer_fact_indicateur` (`models/db.py`, côté DEV : transaction `DELETE` puis `INSERT` de la partie E), et renvoie un dictionnaire `{indicateur: résultat}` au format de la partie B. Un résultat qui contient la clé `erreur` (partie D) n'est **pas** enregistré. Si l'enregistrement échoue (base indisponible), l'exception remonte : le contrôleur doit l'attraper et afficher « service momentanément indisponible ». Le code exact à placer dans `controllers/carte.py` est dans `docs/LIGNE-APPEL-DATA.md`.
 
-`calculer_indicateur` accepte aussi un 7ᵉ paramètre facultatif, `dims`, réservé aux tests : sans lui, les seuils et la latitude sont lus dans la base.
+`calculer_indicateur` accepte aussi un 7ᵉ paramètre facultatif, `dims`, réservé aux tests : sans lui, les seuils, la latitude et la référence du bilan hydrique sont lus dans la base. Un objet `dims` fournit `lire_culture(code_culture)`, `lire_commune(code_insee)`, `modele_existe(nom_modele)` et `lire_reference_bilan(code_insee, nom_modele)` (renvoie `{"bilan_moyen_mm": …, "ecart_type_mm": …}` ou `None`).
 
 ### La période : que veut dire « horizon 2050 » ?
 
@@ -172,7 +174,7 @@ Elle calcule les 5 résultats (`jours_gel`, `gdd`, `stress_thermique`, `bilan_hy
 | `"2050"` | 2041-2050 |
 | `"reference"` | 1991-2020 (normale OMM de référence) |
 
-Pour comparer un horizon futur au passé récent, DEV appelle la fonction **deux fois** : une fois avec l'horizon cible, une fois avec `"reference"`.
+Pour comparer un horizon futur au passé récent, DEV appelle la fonction **deux fois** : une fois avec l'horizon cible, une fois avec `"reference"`. Le **verdict** du `bilan_hydrique` n'a pas besoin de cet appel : il lit lui-même la référence dans `Ref_Bilan_Hydrique` (voir « Le verdict »).
 
 ### La fenêtre
 
@@ -205,18 +207,39 @@ Chaque indicateur reçoit un verdict calculé à partir de sa `valeur` (moyenne 
 | `jours_gel` | `valeur == 0` | `0 < valeur <= 3` | `valeur > 3` |
 | `stress_thermique` | `valeur <= 5` | `5 < valeur <= 15` | `valeur > 15` |
 | `gdd` | `valeur >= gdd_maturite_cj` | `0.90 * gdd_maturite_cj <= valeur < gdd_maturite_cj` | `valeur < 0.90 * gdd_maturite_cj` |
-| `bilan_hydrique` | `valeur >= 0` | `-0.50 * besoin_eau_mm <= valeur < 0` | `valeur < -0.50 * besoin_eau_mm` |
+| `bilan_hydrique` | `aggravation < 0.75 × σ` | `0.75 × σ <= aggravation <= 1.5 × σ` | `aggravation > 1.5 × σ` |
 
 - Si `gdd_maturite_cj` est `null` (ex. olivier), le verdict du `gdd` est `null`.
+- **Verdict du `bilan_hydrique` (v2, décision 10) :** il juge l'**aggravation** du bilan par rapport à la référence `1991-2020`, et non la taille du déficit.
+  - `aggravation = bilan_moyen_mm − valeur` (en mm, `bilan_moyen_mm` lu dans `Ref_Bilan_Hydrique`). Positif = plus sec que la référence ; négatif = plus humide, donc `viable`.
+  - `σ = ecart_type_mm` : écart-type d'échantillon (division par `n − 1`) des bilans annuels de `1991-2020`, c'est-à-dire la variation normale d'une année à l'autre.
+  - Les seuils `0.75 σ` et `1.5 σ` sont inclus dans `a_risque` ; ils sont un choix de l'équipe, sans source externe.
+  - Horizon `"reference"` : le verdict est toujours `viable` (rien ne s'aggrave par rapport à soi-même) et la table n'est pas lue.
+  - Pas de ligne `Ref_Bilan_Hydrique` pour la commune et le modèle, ou `σ <= 0` : le verdict est `null` (pas d'erreur) ; `viabilite` ignore alors ce verdict, comme pour le `gdd` de l'olivier.
+  - Le verdict ne dépend ni de la culture ni de `besoin_eau_mm`. La `valeur` en mm reste affichée : un gros déficit qui ne s'aggrave pas est `viable`.
 - `viabilite` : la fonction évalue les 4 indicateurs et retourne **le verdict le plus défavorable** (`non_viable` > `a_risque` > `viable`). Pour `viabilite`, `valeur` et `unite` valent `null`, et `nb_jours_ignores` est le maximum des quatre.
-- **Facteur limitant (`facteur_limitant`, brouillon v1.5) :** pour `viabilite`, indique le ou les indicateurs responsables du verdict le plus défavorable (`null` si tous les indicateurs évalués sont `viable` ou `null`).
+- **Facteur limitant (`facteur_limitant`, brouillon v2) :** pour `viabilite`, indique le ou les indicateurs responsables du verdict le plus défavorable (`null` si tous les indicateurs évalués sont `viable` ou `null`).
 
-### Incertitude : fourchette entre modèles (brouillon v1.5)
+### Incertitude : fourchette entre modèles (brouillon v2)
 
-Pour rendre visible l'incertitude des projections climatiques sur les courbes et les cartes, chaque combinaison `(code_insee, id_culture, horizon)` est calculée sur **au moins 2 modèles climatiques** distincts présents dans `Dim_Modele` (par exemple `MRI_AGCM3_2_S` et `CMCC_CM2_VHR4`).
+Pour rendre visible l'incertitude des projections climatiques sur les courbes et les cartes, chaque combinaison `(code_insee, id_culture, horizon)` est calculée avec **2 modèles climatiques**, toujours les mêmes (décision 11) :
 
-- **Base (`Fact_Indicateur`) :** chaque modèle est enregistré séparément avec son propre `id_modele`.
-- **Sortie vers DEV :** pour chaque indicateur, l'extraction fournit la fourchette entre modèles (`min` et `max`, et éventuellement le détail par modèle) afin que DEV puisse afficher l'écart entre modèles plutôt qu'une valeur unique.
+| Rôle | `nom_modele` (à recopier **tel quel**, majuscules et `_` compris) | Remarque |
+|---|---|---|
+| Modèle 1 | `MRI_AGCM3_2_S` | Modèle par défaut : c'est celui que `controllers/carte.py` utilise aujourd'hui. |
+| Modèle 2 | `CMCC_CM2_VHR4` | À ajouter à côté du premier. |
+
+Ce que DEV doit savoir pour ne pas se tromper :
+
+- **Seuls ces 2 modèles sont utilisés.** Les 5 autres lignes de `Dim_Modele` (`FGOALS_f3_H`, `HiRAM_SIT_HR`, `EC_Earth3P_HR`, `MPI_ESM1_2_XR`, `NICAM16_8S`) existent dans la base mais ne sont ni calculées ni précalculées. Si DEV en demande un autre, il n'y a **pas** d'erreur `MODELE_INCONNU` (il existe dans `Dim_Modele`) mais le verdict du `bilan_hydrique` vaut `null`, faute de ligne dans `Ref_Bilan_Hydrique`.
+- **Un appel = une série = un modèle.** Pour avoir les 2 modèles, DEV fait **2 appels**, un par modèle, avec la série de ce modèle (même commune, même horizon).
+- **Le paramètre `modele` doit être le modèle qui a fourni la série.** La série ne contient pas le nom du modèle : DATA ne peut pas détecter une erreur, et le résultat serait enregistré sous le mauvais modèle sans aucun message. C'est donc DEV qui s'en assure.
+- **Base (`Fact_Indicateur`) :** chaque modèle est enregistré séparément avec son propre `id_modele`. DATA ne fait **jamais** de moyenne des 2 modèles dans la base.
+- **Chaque modèle est comparé à sa propre référence :** l'aggravation du `bilan_hydrique` d'un modèle se calcule avec `Ref_Bilan_Hydrique` de ce même modèle (partie C), jamais avec celle de l'autre.
+- **Sortie vers DEV :** pour chaque indicateur, l'extraction fournit la fourchette entre modèles (`min` et `max`, et éventuellement le détail par modèle) afin que DEV puisse afficher l'écart entre modèles plutôt qu'une valeur unique. Avec 2 modèles, `min` et `max` sont simplement la plus petite et la plus grande des 2 valeurs.
+- **Les 2 valeurs peuvent différer :** c'est normal, c'est justement l'incertitude qu'on veut montrer. Ce n'est pas une erreur de calcul.
+- **Précalcul à lancer pour les 2 modèles :** `python -m scripts.precalculer_references MRI_AGCM3_2_S CMCC_CM2_VHR4` (compter 5 à 15 minutes par modèle ; on peut le relancer).
+
 ---
 
 ## Partie D — Les erreurs
@@ -289,7 +312,7 @@ La clé primaire technique est `id_fait` (`AUTO_INCREMENT`). L'unicité métier 
 | Colonne | Type SQL | Clé / Contrainte | Description |
 |---|---|---|---|
 | `id_fait` | `INT` | `PK, AUTO_INCREMENT` | Identifiant unique du fait |
-| `id_session` | `VARCHAR(32)` | `INDEX (idx_fact_session)` | Identifiant de session anonyme (cookie, toujours présent) |
+| `id_session` | `VARCHAR(32)` | `NOT NULL, INDEX (idx_fact_session)` | Identifiant de session anonyme (cookie, toujours présent) |
 | `id_utilisateur` | `VARCHAR(50)` | `NULL` | Identifiant utilisateur si connecté, sinon `NULL` |
 | `code_insee` | `VARCHAR(5)` | `NOT NULL, FK -> Dim_Commune(code_insee)` | Code INSEE de la commune |
 | `id_culture` | `INT` | `NOT NULL, FK -> Dim_Culture(id_culture)` | Identifiant entier de la culture |
@@ -304,7 +327,7 @@ La clé primaire technique est `id_fait` (`AUTO_INCREMENT`). L'unicité métier 
 | `date_calcul` | `DATETIME` | `NOT NULL DEFAULT CURRENT_TIMESTAMP` | Horodatage du calcul (traçabilité / purge RGPD) |
 
 ### Enregistrement (Transaction `DELETE` puis `INSERT`)
-Après calcul par DATA, l'enregistrement remplace la ligne existante pour la combinaison métier `(code_insee, id_culture, id_modele, id_temps, indicateur)` au sein d'une transaction afin d'éviter les doublons et de garantir l'atomicité (`ROLLBACK` en cas d'erreur) :
+Après calcul par DATA, l'enregistrement remplace la ligne existante **de la même session** pour la combinaison métier `(id_session, code_insee, id_culture, id_modele, id_temps, indicateur)` au sein d'une transaction afin d'éviter les doublons et de garantir l'atomicité (`ROLLBACK` en cas d'erreur) :
 
 ```sql
 START TRANSACTION;
@@ -330,9 +353,23 @@ INSERT INTO Fact_Indicateur (
 COMMIT;
 ```
 
+### Table de référence du bilan hydrique (`Ref_Bilan_Hydrique`)
+Une ligne par commune et par modèle, remplie à l'avance (et non à chaque demande, pour éviter de recharger 30 ans de météo et les erreurs « 429 » de l'API) :
+
+| Colonne | Type SQL | Clé / Contrainte | Description |
+|---|---|---|---|
+| `code_insee` | `VARCHAR(5)` | `PK, FK -> Dim_Commune(code_insee)` | Commune |
+| `id_modele` | `INT` | `PK, FK -> Dim_Modele(id_modele)` | Modèle climatique |
+| `bilan_moyen_mm` | `DOUBLE` | `NOT NULL` | Bilan hydrique moyen `1991-2020` (moyenne des bilans annuels, fenêtre avril-octobre) |
+| `ecart_type_mm` | `DOUBLE` | `NOT NULL` | Écart-type d'échantillon de ces bilans annuels |
+| `nb_annees` | `INT` | `NOT NULL` | Nombre d'années exploitables |
+| `date_calcul` | `DATETIME` | `NOT NULL DEFAULT CURRENT_TIMESTAMP` | Horodatage |
+
+La base déjà en ligne se met à jour avec `sql/migration_sigma_et_cle_session.sql` (sans perte de données) ; `Script_v3.sql` recrée tout.
+
 ## Partie F — Jeu de tests de référence (résultats attendus calculés à la main)
 
-Tous les tests ci-dessous utilisent la commune `51454` (Reims, latitude `49.2583`), le modèle `MRI_AGCM3_2_S`, l'horizon `"2050"` (sauf mention contraire) et un `id_session` valide non vide. Les seuils utilisés sont ceux de `Dim_Culture`.
+Tous les tests ci-dessous utilisent la commune `51454` (Reims, latitude `49.2583`), le modèle `MRI_AGCM3_2_S`, l'horizon `"2050"` (sauf mention contraire) et un `id_session` valide non vide. Les seuils utilisés sont ceux de `Dim_Culture`. Pour le verdict du `bilan_hydrique`, la référence de test de Reims et du modèle `MRI_AGCM3_2_S` est `bilan_moyen_mm = -300`, `ecart_type_mm = 40` (donc `0.75 σ = 30 mm` et `1.5 σ = 60 mm`).
 
 ### Test 1 — Jours de gel et journée exactement au seuil (`vigne`, `seuil_gel_c = -2.0`)
 Règle appliquée : `t_min < -2.0` (strictement).
@@ -361,10 +398,15 @@ Règle appliquée : `t_min < -2.0` (strictement).
 | **7** | **Bilan hydrique d'un jour** (`vigne`) | `2050-06-21` : `t_min = 12`, `t_max = 25`, `precip = 0` | `valeur = -5.13` mm (ET0 ≈ `5.13` mm/jour, tolérance `± 0.05`) |
 | **8** | **Série hors période** | 1 seule ligne datée du `2020-04-10` avec `horizon = "2050"` | Erreur `SERIE_VIDE` |
 | **9** | **Identité manquante** | `id_session = ""` | Erreur `IDENTITE_MANQUANTE` |
-| **10** | **Viabilité (pire verdict)** (`vigne`) | `2050-04-10` (`t_min = -5`, `t_max = 12`, `precip = 2`) ; `2050-07-10` (`t_min = 15`, `t_max = 37`, `precip = 0`) | `jours_gel` (`a_risque`), `gdd` (`non_viable`), `stress_thermique` (`viable`), `bilan_hydrique` (`a_risque`) → `viabilite` : `verdict = "non_viable"`, `valeur = null` |
+| **10** | **Viabilité (pire verdict)** (`vigne`) | `2050-04-10` (`t_min = -5`, `t_max = 12`, `precip = 2`) ; `2050-07-10` (`t_min = 15`, `t_max = 37`, `precip = 0`) | `jours_gel` (`a_risque`), `gdd` (`non_viable`), `stress_thermique` (`viable`), `bilan_hydrique` (`viable` : bilan d'environ -8 mm, bien au-dessus de la référence de -300 mm) → `viabilite` : `verdict = "non_viable"`, `valeur = null` |
 | **11** | **Cas limite : Année sans aucun gel** (`vigne`, `seuil_gel_c = -2.0`) | `2050-04-10` : `t_min = 2.5` ; `2050-04-11` : `t_min = 4.0` ; `2050-05-01` : `t_min = 8.2` | `valeur = 0.0` jour, `nb_annees = 1`, `nb_jours_ignores = 0`, `verdict = "viable"` |
 | **12** | **Cas limite : Canicule prolongée** (`mais_grain`, `seuil_stress_thermique_c = 35.0`) | 6 jours consécutifs en juillet 2050 avec `t_max = 38.0` °C | `valeur = 6.0` jours, `nb_annees = 1`, `nb_jours_ignores = 0`, `verdict = "a_risque"` (`5 < 6 <= 15`) |
 | **13** | **Cas limite : Série multi-annuelle (moyenne sur 2 ans)** (`vigne`, `seuil_gel_c = -2.0`) | Année 2049 : 2 jours à `-4.0` °C (total 2049 = `2`) ; Année 2050 : 4 jours à `-3.5` °C (total 2050 = `4`) | `valeur = 3.0` jours (`(2 + 4) / 2`), `nb_annees = 2`, `nb_jours_ignores = 0`, `verdict = "a_risque"` |
+| **14** | **Bilan hydrique : frontières du verdict** (horizon `"2050"`, référence `-300` mm, `σ = 40`) | `valeur` du bilan : `-300.00`, `-329.99`, `-330.00`, `-360.00`, `-360.01` | aggravation `0`, `29.99`, `30`, `60`, `60.01` mm → `viable`, `viable`, `a_risque` (pile `0.75 σ`), `a_risque` (pile `1.5 σ`), `non_viable` |
+| **15** | **Bilan hydrique : cas relevé par le prof** (`mais_grain`, Toulouse) | bilan de `-299` mm en `reference` et en `2050` (`σ = 60`) | aggravation `0` → `viable` (l'ancienne règle donnait `non_viable` : `299 / 495 = 60 % > 50 %`). Avec `-399` mm en `2050` : aggravation `100 mm = 1.67 σ` → `non_viable` |
+| **16** | **Bilan hydrique : horizon `"reference"`** | n'importe quelle série, aucune ligne dans `Ref_Bilan_Hydrique` | `verdict = "viable"`, la table n'est pas lue |
+| **17** | **Bilan hydrique : référence absente ou inutilisable** (horizon `"2050"`) | pas de ligne pour la commune et le modèle ; ou `ecart_type_mm = 0` | `verdict = null` (pas d'erreur) ; `viabilite` ignore ce verdict |
+| **18** | **Bilan hydrique : indépendant de la culture** | même série et même référence pour `vigne`, `mais_grain`, `olivier` | même verdict pour les trois (bilan `-345` mm : aggravation `45 mm` → `a_risque`) |
 
 ---
 
@@ -381,6 +423,8 @@ Règle appliquée : `t_min < -2.0` (strictement).
 | 7 | Codes d'erreur et règle des 50 % ? | **Liste de la partie D** | Permet une gestion propre des séries incomplètes ou invalides. | ☑ |
 | 8 | Ajouter `plafond_gdd_c` (`Dim_Culture`) et `latitude` (`Dim_Commune`) ? | **Oui** | Indispensables pour le calcul du GDD plafonné (maïs) et de l'ET0 (Hargreaves). | ☑ |
 | 9 | Que contient la clé d'unicité de `Fact_Indicateur` ? | **`(id_session, code_insee, id_culture, id_modele, id_temps, indicateur)`** | Isolation par session et effacement RGPD ciblé (`WHERE id_session = ...`) sans écraser les calculs d'un autre visiteur. Impact `models/db.py` : ajouter `id_session` dans la contrainte `UNIQUE` et dans le `DELETE` avant `INSERT`. | ☐ à valider avec DEV |
+| 10 | Comment juge-t-on le verdict du `bilan_hydrique` ? | **Aggravation par rapport à la référence `1991-2020`, en écarts-types (σ) du bilan annuel : `viable` sous `0.75 σ`, `a_risque` jusqu'à `1.5 σ`, `non_viable` au-delà** | L'ancienne règle (déficit comparé à `besoin_eau_mm`) classait le maïs à Toulouse `non_viable` dès la référence (`-299` mm) : le verdict ne mesurait pas l'effet du climat futur (retour du jalon 3). Seuils choisis par l'équipe, sans source externe. Impact : table `Ref_Bilan_Hydrique`, `dims.lire_reference_bilan`, `scripts/precalculer_references.py`. | ☑ DATA (10/12) · ☐ à valider avec DEV |
+| 11 | Quels modèles climatiques utilise-t-on pour la fourchette (incertitude) ? | **2 modèles : `MRI_AGCM3_2_S` et `CMCC_CM2_VHR4`** (les 5 autres de `Dim_Modele` ne sont pas utilisés) | DEV doit connaître les noms exacts pour faire un appel par modèle et ne pas enregistrer une série sous le mauvais modèle. Impact : 2 appels par combinaison, une ligne de `Ref_Bilan_Hydrique` par commune et par modèle. | ☑ DATA (10/12) · ☐ à valider avec DEV |
 
 ---
 
@@ -388,4 +432,8 @@ Règle appliquée : `t_min < -2.0` (strictement).
 
 - **Le blé tendre d'hiver** a un cycle à cheval sur deux années civiles (semis en octobre, récolte en juillet) : la fenêtre `1er avril → 31 octobre` ne couvre qu'une partie de son cycle. Le MVP s'appuie en priorité sur la **vigne** et le **maïs grain**.
 - **`jours_gel`** mesure un nombre cumulé de jours sous le seuil sur la fenêtre, sans pondération par stade phénologique (débourrement, floraison), qui pourra être affinée en Sprint 2.
+- **`bilan_hydrique`** : l'ET0 de Hargreaves est celle d'une surface de référence, pas la consommation d'une culture donnée (pas de coefficient cultural Kc) : le déficit en mm n'est donc pas un besoin d'irrigation réel, et le verdict juge seulement son **évolution**. Un gros déficit stable est `viable` ; le déficit en mm reste affiché pour que cela se voie.
+- **Seuils du verdict du `bilan_hydrique`** (`0.75 σ` et `1.5 σ`) : choix de l'équipe, sans source externe. Avec seulement 2 modèles et 10 années par horizon, les écarts observés restent proches de la variation naturelle d'une année à l'autre ; la comparaison des 2 modèles (incertitude) sert à le vérifier.
+- **Deux modèles = une fourchette minimale**, pas une probabilité : 2 valeurs donnent un écart, pas une marge d'erreur statistique.
+- **Référence précalculée** : il faut une ligne de `Ref_Bilan_Hydrique` par commune **et par modèle** utilisé ; sans elle, le verdict du bilan est `null`. Après chaque `Script_v3.sql`, relancer `python -m scripts.precalculer_references MRI_AGCM3_2_S CMCC_CM2_VHR4` (sans argument, le script ne fait que `MRI_AGCM3_2_S`).
 
