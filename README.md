@@ -84,7 +84,8 @@ Les requêtes de contrôle et de synthèse sont dans `sql/requete_etoile.sql` : 
 ```bash
 python data/test_calcul_indicateurs.py     # 31 tests du module de calcul
 python data/test_chaine.py                 # 11 tests de la chaîne calcul → enregistrement
-python test_identite.py                    # tests de l'identifiant de session
+python -m unittest tests.test_identite     # tests de l'identifiant de session
+python -m unittest tests.test_erreurs      # tests des pages d'erreur 404 et 500
 python -m tests.test_cache                 # tests du cache
 python -m tests.test_client_api            # tests du client API
 python data/test_seuils_base.py            # 6 tests sur la vraie base (nécessite le .env)
