@@ -121,3 +121,62 @@ class DimsBase:
         ligne = self._lire_une_ligne(
             f"SELECT 1 FROM Dim_Modele WHERE nom_modele = {self.marqueur} LIMIT 1", (nom_modele,))
         return ligne is not None
+
+    def lister_donnees_carte(self, code_culture, horizon, nom_modele=None):
+        """Récupère les indicateurs par commune avec coordonnées pour l'affichage sur carte."""
+        m = self.marqueur
+        requete = f"""
+            SELECT
+                c.code_insee,
+                c.nom_commune,
+                c.latitude,
+                c.longitude,
+                cu.code_culture,
+                cu.nom_culture,
+                t.horizon,
+                t.annee_debut,
+                t.annee_fin,
+                mo.nom_modele,
+                f.indicateur,
+                f.valeur,
+                f.unite,
+                f.verdict,
+                f.nb_annees,
+                f.nb_jours_ignores
+            FROM Fact_Indicateur AS f
+            INNER JOIN Dim_Commune AS c
+                ON c.code_insee = f.code_insee
+            INNER JOIN Dim_Culture AS cu
+                ON cu.id_culture = f.id_culture
+            INNER JOIN Dim_Modele AS mo
+                ON mo.id_modele = f.id_modele
+            INNER JOIN Dim_Temps AS t
+                ON t.id_temps = f.id_temps
+            WHERE cu.code_culture = {m}
+              AND t.horizon = {m}
+              AND c.latitude IS NOT NULL
+              AND c.longitude IS NOT NULL
+        """
+        params = [code_culture, horizon]
+
+        if nom_modele:
+            requete += f"  AND mo.nom_modele = {m}\n"
+            params.append(nom_modele)
+
+        requete += "ORDER BY c.code_insee ASC, mo.nom_modele ASC, f.indicateur ASC"
+
+        curseur = self.connexion.cursor()
+        try:
+            curseur.execute(requete, tuple(params))
+            lignes = curseur.fetchall()
+            noms = [colonne[0] for colonne in curseur.description] if curseur.description else []
+        finally:
+            curseur.close()
+
+        resultats = []
+        for ligne in lignes:
+            item = dict(zip(noms, ligne))
+            if item.get("code_insee") is not None:
+                item["code_insee"] = str(item["code_insee"]).zfill(5)
+            resultats.append(item)
+        return resultats
