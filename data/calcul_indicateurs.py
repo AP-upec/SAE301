@@ -1,6 +1,6 @@
 """
 Module de calcul des indicateurs — SAÉ 3.01 « Climat & Cultures » (pôle DATA)
-Implémente le contrat d'interface v1.3 (CONTRAT-INTERFACE.md).
+Implémente le contrat d'interface v2 (docs/CONTRAT-INTERFACE.md).
 
 Le module est séparé en deux :
   - ce fichier    : la logique de calcul, sans accès direct à la base (facile à tester) ;
@@ -13,12 +13,20 @@ Appel prévu par le contrat (6 arguments, la fonction lit la base toute seule) :
     calculer_indicateur(serie, id_culture, indicateur, horizon, modele, identite)
 
 Pour les tests, on peut passer un 7e argument `dims` : un objet qui sait lire les dimensions
-  dims.lire_culture(code_culture) -> dict ou None
-  dims.lire_commune(code_insee)   -> dict ou None   (contient "latitude")
-  dims.modele_existe(nom_modele)  -> bool
+  dims.lire_culture(code_culture)          -> dict ou None
+  dims.lire_commune(code_insee)            -> dict ou None   (contient "latitude")
+  dims.modele_existe(nom_modele)           -> bool
+  dims.lire_reference_bilan(code_insee, nom_modele)
+                                           -> {"bilan_moyen_mm": ..., "ecart_type_mm": ...} ou None
+                                              (bilan hydrique moyen de 1991-2020 et son écart-type d'une année
+                                              à l'autre, précalculés dans la table Ref_Bilan_Hydrique)
 Ainsi le même calcul marche avec la base (DimsBase) ou avec des données de test choisies.
+
+Verdict du bilan hydrique (décision d'équipe du 10/12/2026) : il ne juge plus la taille du déficit mais son
+AGGRAVATION par rapport à la référence 1991-2020, mesurée en écarts-types (σ) du bilan annuel de référence.
 """
 import math
+import statistics
 from datetime import date
 
 HORIZONS = {"2030": (2021, 2030), "2040": (2031, 2040), "2050": (2041, 2050),
@@ -28,6 +36,11 @@ INDICATEURS = ["jours_gel", "gdd", "stress_thermique", "bilan_hydrique"]
 UNITES = {"jours_gel": "jours", "gdd": "°C·j", "stress_thermique": "jours", "bilan_hydrique": "mm"}
 ORDRE_VERDICT = {"viable": 0, "a_risque": 1, "non_viable": 2}
 SEUIL_DONNEES_MANQUANTES = 0.5        # au-delà (strictement), DONNEES_INSUFFISANTES
+
+# Verdict du bilan hydrique : aggravation = bilan moyen de référence - bilan moyen de l'horizon (en mm),
+# comparée à un multiple du σ de référence. Seuils choisis par l'équipe, sans source externe.
+SEUIL_A_RISQUE_SIGMA = 0.75           # aggravation < 0,75 σ : viable
+SEUIL_NON_VIABLE_SIGMA = 1.5          # aggravation > 1,5 σ  : non viable ; entre les deux (bornes comprises) : à risque
 
 
 def _erreur(code, message):
@@ -77,8 +90,61 @@ def _contribution_jour(indicateur, ligne, culture, latitude, jour_annee):
         return precip - hargreaves_et0(t_min, t_max, latitude, jour_annee)
 
 
+# --- Bilan hydrique de référence : un total par année, puis moyenne et écart-type ---------
+def bilans_annuels(serie, latitude, horizon="reference"):
+    """Bilan hydrique (précipitations - ET0, en mm) de chaque année, du 1er avril au 31 octobre : {année: bilan}.
+
+    Mêmes règles que le calcul d'un indicateur : on ne garde que la période de l'horizon et la fenêtre,
+    un jour dont une donnée manque ou est aberrante est ignoré, une année sans aucun jour valide n'est pas
+    comptée. Renvoie {} s'il n'y a aucun jour dans la période ou si plus de la moitié des jours sont ignorés."""
+    an_debut, an_fin = HORIZONS[horizon]
+    totaux, retenus, ignores = {}, 0, 0
+    for ligne in serie:
+        jour = date.fromisoformat(ligne["date"])
+        if not (an_debut <= jour.year <= an_fin and FENETRE[0] <= (jour.month, jour.day) <= FENETRE[1]):
+            continue
+        retenus += 1
+        c = _contribution_jour("bilan_hydrique", ligne, None, latitude, jour.timetuple().tm_yday)
+        if c is None:
+            ignores += 1
+        else:
+            totaux[jour.year] = totaux.get(jour.year, 0.0) + c
+    if retenus == 0 or ignores / retenus > SEUIL_DONNEES_MANQUANTES:
+        return {}
+    return totaux
+
+
+def statistiques_reference(bilans):
+    """À partir de {année: bilan} : {"bilan_moyen_mm", "ecart_type_mm", "nb_annees"}.
+    L'écart-type est celui d'un échantillon (division par n - 1). Renvoie None s'il y a moins de 2 années :
+    on ne peut alors pas mesurer la variation d'une année à l'autre."""
+    valeurs = list(bilans.values())
+    if len(valeurs) < 2:
+        return None
+    return {"bilan_moyen_mm": round(statistics.mean(valeurs), 2),
+            "ecart_type_mm": round(statistics.stdev(valeurs), 2),
+            "nb_annees": len(valeurs)}
+
+
 # --- Règles de verdict (partie C du contrat) ----------------------------------
-def _verdict(indicateur, valeur, culture):
+def _verdict_bilan_hydrique(valeur, horizon, ref_bilan):
+    """Aggravation du bilan par rapport à la référence, en écarts-types (σ) du bilan annuel de référence.
+    La référence se compare à elle-même : aucune aggravation, donc viable. Sans valeur de référence
+    utilisable (ligne absente de Ref_Bilan_Hydrique, écart-type nul), pas de verdict possible : None."""
+    if horizon == "reference":
+        return "viable"
+    if not ref_bilan or ref_bilan.get("bilan_moyen_mm") is None or ref_bilan.get("ecart_type_mm") is None:
+        return None
+    sigma = ref_bilan["ecart_type_mm"]
+    if sigma <= 0:
+        return None
+    aggravation = ref_bilan["bilan_moyen_mm"] - valeur        # positif = plus sec que la référence
+    if aggravation < SEUIL_A_RISQUE_SIGMA * sigma:
+        return "viable"
+    return "a_risque" if aggravation <= SEUIL_NON_VIABLE_SIGMA * sigma else "non_viable"
+
+
+def _verdict(indicateur, valeur, culture, horizon="2050", ref_bilan=None):
     if indicateur == "gdd":
         if culture["gdd_maturite_cj"] is None:
             return None
@@ -89,10 +155,7 @@ def _verdict(indicateur, valeur, culture):
     if indicateur == "stress_thermique":
         return "viable" if valeur <= 5 else ("a_risque" if valeur <= 15 else "non_viable")
     if indicateur == "bilan_hydrique":
-        deficit = max(0.0, -valeur)
-        if deficit == 0:
-            return "viable"
-        return "a_risque" if deficit / culture["besoin_eau_mm"] <= 0.5 else "non_viable"
+        return _verdict_bilan_hydrique(valeur, horizon, ref_bilan)
 
 
 # --- La fonction du contrat --------------------------------------------------
@@ -160,7 +223,11 @@ def _calculer(serie, id_culture, indicateur, horizon, modele, identite, dims):
         pire = max(verdicts, key=lambda v: ORDRE_VERDICT[v]) if verdicts else None
         base = {k: resultats[0][k] for k in ("id_session", "id_utilisateur", "code_insee", "id_culture",
                                               "horizon", "modele", "periode", "nb_annees")}
+        # Facteur limitant (contrat, décision 12) : la LISTE des indicateurs dont le verdict est le pire,
+        # dans l'ordre de INDICATEURS ; null si tout est viable (ou sans verdict).
+        responsables = [r["indicateur"] for r in resultats if pire not in (None, "viable") and r["verdict"] == pire]
         return {**base, "indicateur": "viabilite", "valeur": None, "unite": None, "verdict": pire,
+                "facteur_limitant": responsables or None,
                 "nb_jours_ignores": max(r["nb_jours_ignores"] for r in resultats)}
 
     # 4. Garder les jours de la période et de la fenêtre
@@ -185,8 +252,14 @@ def _calculer(serie, id_culture, indicateur, horizon, modele, identite, dims):
 
     nb_annees = len(annees_valides)          # >= 1 ici : au plus la moitié des jours est ignorée
     valeur = round(total / nb_annees, 2)     # moyenne des totaux annuels
+
+    # Le verdict du bilan hydrique compare cette moyenne à la référence 1991-2020 (précalculée, voir ci-dessus)
+    ref_bilan = None
+    if indicateur == "bilan_hydrique" and horizon != "reference":
+        ref_bilan = dims.lire_reference_bilan(code_insee, modele)
     return {"id_session": identite["id_session"], "id_utilisateur": identite.get("id_utilisateur"),
             "code_insee": code_insee, "id_culture": id_culture, "horizon": horizon, "modele": modele,
             "periode": f"{an_debut}-{an_fin}", "indicateur": indicateur, "valeur": valeur,
-            "unite": UNITES[indicateur], "verdict": _verdict(indicateur, valeur, culture),
+            "unite": UNITES[indicateur], "verdict": _verdict(indicateur, valeur, culture, horizon, ref_bilan),
+            "facteur_limitant": None,            # seulement renseigné pour la viabilité
             "nb_annees": nb_annees, "nb_jours_ignores": ignores}

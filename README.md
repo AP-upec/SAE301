@@ -18,7 +18,7 @@ Projet de l'équipe 06 — BUT Informatique, IUT UPEC (deuxième année).
    - **jours de gel**,
    - **GDD** (degrés-jours de croissance),
    - **jours de stress thermique**,
-   - **bilan hydrique** (précipitations − ET0, ET0 calculée par la formule de Hargreaves),
+   - **bilan hydrique** (précipitations − ET0, ET0 calculée par la formule de Hargreaves) ; son verdict juge l'**aggravation** par rapport à la référence 1991-2020, en écarts-types (σ) du bilan annuel : viable sous 0,75 σ, à risque jusqu'à 1,5 σ, non viable au-delà,
    - **viabilité** : le pire verdict des quatre autres.
 4. Le résultat s'affiche à l'écran.
 
@@ -36,9 +36,9 @@ controllers/        pages : accueil, carte, tableau, à propos, connexion
 models/             base (db.py), client API (client_api.py), cache, identité visiteur, référentiels
 templates/ static/  vues HTML, feuilles de style, images
 data/               calcul des indicateurs, chaîne calcul → base, accès base, et leurs tests
-sql/                Script_v3.sql (création de la base) et requete_etoile.sql (requêtes en étoile)
+sql/                Script_v3.sql (création de la base), migration_sigma_et_cle_session.sql (mise à jour d'une base existante) et requete_etoile.sql (requêtes en étoile)
 tests/              tests du client API et du cache
-scripts/            outils (export d'échantillon, essai du client réel, vérification de l'archive)
+scripts/            outils (export d'échantillon, essai du client réel, vérification de l'archive, précalcul de la référence du bilan hydrique)
 echantillons/       série climatique d'exemple (Reims)
 docs/               contrat d'interface, conception, RGPD, plan de continuité, revue de sprint
 ```
@@ -75,6 +75,25 @@ Elle est alors disponible sur http://127.0.0.1:5000.
 
 Le script `sql/Script_v3.sql` crée les tables et remplit les dimensions (cultures, communes, modèles, horizons). **Attention : il commence par supprimer les tables existantes** (`DROP TABLE`), donc ne le rejouer que sur une base dont on accepte de perdre le contenu.
 
+Pour **mettre à jour une base déjà en ligne sans perdre de données**, ne pas rejouer `Script_v3.sql` : lancer `sql/migration_sigma_et_cle_session.sql` (étape par étape, les consignes sont dans le fichier). Elle ajoute `id_session` à la clé d'unicité de `Fact_Indicateur` (une ligne par session et par combinaison) et crée la table `Ref_Bilan_Hydrique`.
+
+La table `Ref_Bilan_Hydrique` contient, pour chaque commune et chaque modèle, le bilan hydrique moyen de 1991-2020 et son écart-type. Elle est vide au départ : la remplir avec
+
+```bash
+python -m scripts.precalculer_references                         # modèle MRI_AGCM3_2_S
+python -m scripts.precalculer_references MRI_AGCM3_2_S CMCC_CM2_VHR4 # les 2 modèles du contrat (décision 11)
+```
+
+(5 à 15 minutes par modèle ; à relancer après chaque `Script_v3.sql`). Tant qu'une ligne manque, le bilan hydrique de cette commune et de ce modèle n'a pas de verdict.
+
+Pour **vérifier que les 2 modèles du contrat donnent des données** pour les 10 communes et les 4 horizons (sans toucher à la base) :
+
+```bash
+python -m scripts.verifier_modeles
+```
+
+Le script affiche une ligne par commune, modèle et horizon (OK, A VERIFIER ou ECHEC) puis un résumé. Les séries reçues sont gardées dans le cache.
+
 Les requêtes de contrôle et de synthèse sont dans `sql/requete_etoile.sql` : à lancer dans la base, après au moins un calcul depuis l'application.
 
 ## Tests
@@ -82,9 +101,11 @@ Les requêtes de contrôle et de synthèse sont dans `sql/requete_etoile.sql` : 
 À lancer depuis la racine du projet :
 
 ```bash
-python data/test_calcul_indicateurs.py     # 31 tests du module de calcul
-python data/test_chaine.py                 # 11 tests de la chaîne calcul → enregistrement
-python test_identite.py                    # tests de l'identifiant de session
+python data/test_calcul_indicateurs.py     # 52 tests du module de calcul
+python data/test_chaine.py                 # 26 tests de la chaîne calcul → enregistrement (dont la fourchette des 2 modèles)
+python -m tests.test_reference_bilan       # 17 tests de la clé avec id_session, de la référence du bilan et du précalcul
+python -m tests.test_verifier_modeles      # 10 tests du script de vérification des 2 modèles
+python -m tests.test_identite             # tests de l'identifiant de session
 python -m tests.test_cache                 # tests du cache
 python -m tests.test_client_api            # tests du client API
 python data/test_seuils_base.py            # 6 tests sur la vraie base (nécessite le .env)

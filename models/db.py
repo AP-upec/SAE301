@@ -48,7 +48,10 @@ def enregistrer_fact_indicateur(
     nb_annees: int,
     nb_jours_ignores: int,
 ) -> None:
-    """Supprime puis insère une ligne dans Fact_Indicateur au sein d'une transaction."""
+    """Supprime puis insère une ligne dans Fact_Indicateur au sein d'une transaction.
+
+    La clé d'unicité contient id_session : on ne remplace que la ligne de LA MÊME session, donc deux
+    visiteurs qui calculent la même combinaison gardent chacun leur ligne."""
     with Session() as session:
         with session.begin():
             id_culture, id_modele, id_temps = get_ids_dimensions(
@@ -61,13 +64,15 @@ def enregistrer_fact_indicateur(
             session.execute(
                 text("""
                     DELETE FROM Fact_Indicateur
-                    WHERE code_insee = :code_insee
+                    WHERE id_session = :id_session
+                      AND code_insee = :code_insee
                       AND id_culture = :id_culture
                       AND id_modele  = :id_modele
                       AND id_temps   = :id_temps
                       AND indicateur = :indicateur
                 """),
                 {
+                    "id_session": id_session,
                     "code_insee": code_insee,
                     "id_culture": id_culture,
                     "id_modele": id_modele,
@@ -101,5 +106,49 @@ def enregistrer_fact_indicateur(
                     "verdict": verdict,
                     "nb_annees": nb_annees,
                     "nb_jours_ignores": nb_jours_ignores,
+                },
+            )
+
+
+def enregistrer_reference_bilan(
+    *,
+    code_insee: str,
+    nom_modele: str,
+    bilan_moyen_mm: float,
+    ecart_type_mm: float,
+    nb_annees: int,
+) -> None:
+    """Remplace (suppression puis insertion, en une transaction) la ligne de Ref_Bilan_Hydrique
+    d'une commune et d'un modèle : bilan hydrique moyen de 1991-2020 et son écart-type d'une année à l'autre.
+    Utilisé par scripts/precalculer_references.py."""
+    with Session() as session:
+        with session.begin():
+            id_modele = session.execute(
+                text("SELECT id_modele FROM Dim_Modele WHERE nom_modele = :nom_modele"),
+                {"nom_modele": nom_modele},
+            ).scalar_one()
+
+            session.execute(
+                text("""
+                    DELETE FROM Ref_Bilan_Hydrique
+                    WHERE code_insee = :code_insee AND id_modele = :id_modele
+                """),
+                {"code_insee": code_insee, "id_modele": id_modele},
+            )
+
+            session.execute(
+                text("""
+                    INSERT INTO Ref_Bilan_Hydrique (
+                        code_insee, id_modele, bilan_moyen_mm, ecart_type_mm, nb_annees, date_calcul
+                    ) VALUES (
+                        :code_insee, :id_modele, :bilan_moyen_mm, :ecart_type_mm, :nb_annees, NOW()
+                    )
+                """),
+                {
+                    "code_insee": code_insee,
+                    "id_modele": id_modele,
+                    "bilan_moyen_mm": bilan_moyen_mm,
+                    "ecart_type_mm": ecart_type_mm,
+                    "nb_annees": nb_annees,
                 },
             )

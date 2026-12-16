@@ -17,7 +17,7 @@ import sys
 import tempfile
 
 DOSSIER = os.path.dirname(os.path.abspath(__file__))
-FICHIERS = ["calcul_indicateurs.py", "test_calcul_indicateurs.py", "executeur_tests.py"]
+FICHIERS = ["calcul_indicateurs.py", "test_calcul_indicateurs.py", "executeur_tests.py", "chaine.py", "test_chaine.py"]
 
 # (description de la règle cassée, texte d'origine dans calcul_indicateurs.py, texte cassé)
 MUTATIONS = [
@@ -60,12 +60,105 @@ MUTATIONS = [
     ("résultat : la commune est renvoyée sous le nom id_commune au lieu de code_insee",
      '"code_insee": code_insee, "id_culture": id_culture, "horizon": horizon, "modele": modele,',
      '"id_commune": code_insee, "id_culture": id_culture, "horizon": horizon, "modele": modele,'),
+    # --- Bilan hydrique : verdict en écarts-types (σ) par rapport à la référence 1991-2020 ---
+    ("bilan hydrique : le seuil « à risque » passe de 0,75 σ à 1 σ",
+     "SEUIL_A_RISQUE_SIGMA = 0.75",
+     "SEUIL_A_RISQUE_SIGMA = 1.0"),
+    ("bilan hydrique : le seuil « non viable » passe de 1,5 σ à 2 σ",
+     "SEUIL_NON_VIABLE_SIGMA = 1.5",
+     "SEUIL_NON_VIABLE_SIGMA = 2.0"),
+    ("bilan hydrique : pile 0,75 σ devient viable (« < » devient « <= »)",
+     "if aggravation < SEUIL_A_RISQUE_SIGMA * sigma:",
+     "if aggravation <= SEUIL_A_RISQUE_SIGMA * sigma:"),
+    ("bilan hydrique : pile 1,5 σ devient non viable (« <= » devient « < »)",
+     'return "a_risque" if aggravation <= SEUIL_NON_VIABLE_SIGMA * sigma else "non_viable"',
+     'return "a_risque" if aggravation < SEUIL_NON_VIABLE_SIGMA * sigma else "non_viable"'),
+    ("bilan hydrique : l'aggravation est calculée à l'envers (horizon moins référence)",
+     'aggravation = ref_bilan["bilan_moyen_mm"] - valeur',
+     'aggravation = valeur - ref_bilan["bilan_moyen_mm"]'),
+    ("bilan hydrique : à l'horizon « reference », le verdict n'est plus « viable »",
+     'if horizon == "reference":\n        return "viable"',
+     'if horizon == "reference":\n        return None'),
+    ("bilan hydrique : un écart-type nul n'est plus refusé",
+     "    if sigma <= 0:\n        return None",
+     "    if sigma < 0:\n        return None"),
+    ("bilan hydrique : la référence est lue aussi à l'horizon « reference »",
+     'if indicateur == "bilan_hydrique" and horizon != "reference":',
+     'if indicateur == "bilan_hydrique":'),
+    ("bilan hydrique : le verdict oublie la référence",
+     '"verdict": _verdict(indicateur, valeur, culture, horizon, ref_bilan),',
+     '"verdict": _verdict(indicateur, valeur, culture, horizon),'),
+    ("référence : écart-type de population (divisé par n) au lieu d'échantillon (n - 1)",
+     "statistics.stdev(valeurs)",
+     "statistics.pstdev(valeurs)"),
+    ("référence : une seule année donne quand même une statistique",
+     "    if len(valeurs) < 2:\n        return None",
+     "    if len(valeurs) < 1:\n        return None"),
+    ("référence : une année sans jour valide est comptée",
+     '        retenus += 1\n        c = _contribution_jour("bilan_hydrique", ligne, None, latitude, jour.timetuple().tm_yday)',
+     '        retenus += 1\n        totaux.setdefault(jour.year, 0.0)\n        c = _contribution_jour("bilan_hydrique", ligne, None, latitude, jour.timetuple().tm_yday)'),
+    ("référence : la moitié de jours ignorés pile est refusée (« > » devient « >= »)",
+     "if retenus == 0 or ignores / retenus > SEUIL_DONNEES_MANQUANTES:",
+     "if retenus == 0 or ignores / retenus >= SEUIL_DONNEES_MANQUANTES:"),
+    # --- Facteur limitant de la viabilité (décision 12) ---
+    ("facteur limitant : la liste est renvoyée dans l'ordre inverse des indicateurs",
+     '"facteur_limitant": responsables or None,',
+     '"facteur_limitant": responsables[::-1] or None,'),
+    ("facteur limitant : seul le premier responsable est gardé",
+     '"facteur_limitant": responsables or None,',
+     '"facteur_limitant": responsables[:1] or None,'),
+    ("facteur limitant : quand tout est viable, les indicateurs viables sont cités",
+     'if pire not in (None, "viable") and r["verdict"] == pire]',
+     'if r["verdict"] == pire]'),
+    ("facteur limitant : un indicateur autre que la viabilité reçoit une liste vide au lieu de null",
+     '"facteur_limitant": None,            # seulement renseigné pour la viabilité',
+     '"facteur_limitant": [],            # seulement renseigné pour la viabilité'),
+]
+
+# (description, texte d'origine dans chaine.py, texte cassé) : la fourchette entre les 2 modèles (décisions 11, 13)
+MUTATIONS_CHAINE = [
+    ("fourchette : on affiche le verdict le plus favorable au lieu du plus défavorable",
+     "verdict = max(connus, key=ORDRE_VERDICT.get)",
+     "verdict = min(connus, key=ORDRE_VERDICT.get)"),
+    ("fourchette : « accord » vaut toujours vrai",
+     '"accord": verdicts[0] == verdicts[1]',
+     '"accord": True'),
+    ("fourchette : « min » prend la plus grande valeur",
+     '"min": None if None in valeurs else min(valeurs),',
+     '"min": None if None in valeurs else max(valeurs),'),
+    ("fourchette : « max » prend la plus petite valeur",
+     '"max": None if None in valeurs else max(valeurs),',
+     '"max": None if None in valeurs else min(valeurs),'),
+    ("fourchette : un verdict null n'est plus mis de côté",
+     "connus = [v for v in verdicts if v is not None]",
+     "connus = verdicts"),
+    ("fourchette : le facteur limitant ne regarde que le premier modèle",
+     'for r in resultats if r["verdict"] == verdict for i in (r["facteur_limitant"] or [])}',
+     'for r in resultats[:1] if r["verdict"] == verdict for i in (r["facteur_limitant"] or [])}'),
+    ("fourchette : le facteur limitant cite aussi les responsables d'un modèle moins défavorable",
+     'for r in resultats if r["verdict"] == verdict for i in (r["facteur_limitant"] or [])}',
+     'for r in resultats for i in (r["facteur_limitant"] or [])}'),
+    ("fourchette : le facteur limitant est trié par ordre alphabétique au lieu de l'ordre des indicateurs",
+     "facteur = [i for i in INDICATEURS_DE_BASE if i in responsables] or None",
+     "facteur = sorted(responsables) or None"),
+    ("fourchette : des modèles en trop dans series_par_modele sont acceptés",
+     "set(series_par_modele) != set(MODELES_RETENUS)",
+     "not set(MODELES_RETENUS) <= set(series_par_modele)"),
+    ("fourchette : deux séries de communes différentes sont acceptées",
+     "if len(communes) > 1:",
+     "if len(communes) > 2:"),
+    ("fourchette : le message d'erreur ne dit plus quel modèle est en cause",
+     "f\"Modèle {modele} : {r['message']}\"",
+     "f\"{r['message']}\""),
+    ("fourchette : seul le premier modèle est enregistré",
+     "for modele in MODELES_RETENUS:\n            _enregistrer_resultat(enregistrer, par_modele[modele])",
+     "for modele in MODELES_RETENUS[:1]:\n            _enregistrer_resultat(enregistrer, par_modele[modele])"),
 ]
 
 
-def lancer_tests(dossier):
-    """Lance les tests dans `dossier` ; renvoie (code de sortie, dernières lignes affichées)."""
-    p = subprocess.run([sys.executable, "test_calcul_indicateurs.py"], cwd=dossier,
+def lancer_tests(dossier, script="test_calcul_indicateurs.py"):
+    """Lance le fichier de tests `script` dans `dossier` ; renvoie (code de sortie, lignes en échec)."""
+    p = subprocess.run([sys.executable, script], cwd=dossier,
                        capture_output=True, text=True, timeout=120)
     lignes = [l for l in p.stdout.splitlines() if "ÉCHEC" in l or "ERREUR" in l]
     return p.returncode, lignes
@@ -79,33 +172,39 @@ def main():
     with tempfile.TemporaryDirectory() as tmp:
         for f in FICHIERS:
             shutil.copy(os.path.join(DOSSIER, f), os.path.join(tmp, f))
-        source = open(os.path.join(tmp, "calcul_indicateurs.py"), encoding="utf-8").read()
-
-        code, _ = lancer_tests(tmp)
-        sortie.append(f"Module d'origine (sans rien casser) : code de sortie {code}  ->  "
-                      + ("OK, tous les tests passent" if code == 0 else "PROBLÈME : les tests échouent déjà"))
-        if code != 0:
-            print("\n".join(sortie))
-            return 1
+        groupes = [("calcul_indicateurs.py", "test_calcul_indicateurs.py", MUTATIONS),
+                   ("chaine.py", "test_chaine.py", MUTATIONS_CHAINE)]
+        for _, script, _ in groupes:
+            code, _ = lancer_tests(tmp, script)
+            sortie.append(f"Module d'origine (sans rien casser), {script} : code de sortie {code}  ->  "
+                          + ("OK, tous les tests passent" if code == 0 else "PROBLÈME : les tests échouent déjà"))
+            if code != 0:
+                print("\n".join(sortie))
+                return 1
         sortie.append("")
 
-        for numero, (nom, ancien, nouveau) in enumerate(MUTATIONS, start=1):
-            if source.count(ancien) != 1:
-                sortie.append(f"{numero:2d}. {nom}\n    mutation INAPPLICABLE (texte d'origine introuvable ou ambigu)")
-                survivantes += 1
-                continue
-            with open(os.path.join(tmp, "calcul_indicateurs.py"), "w", encoding="utf-8") as f:
-                f.write(source.replace(ancien, nouveau))
-            code, echecs = lancer_tests(tmp)
-            if code == 0:
-                survivantes += 1
-                sortie.append(f"{numero:2d}. {nom}\n    SURVIVANTE : les tests ne l'ont PAS détectée (code de sortie 0)")
-            else:
-                sortie.append(f"{numero:2d}. {nom}\n    détectée : code de sortie {code}, {len(echecs)} test(s) en échec")
-        with open(os.path.join(tmp, "calcul_indicateurs.py"), "w", encoding="utf-8") as f:
-            f.write(source)
+        numero = 0
+        for fichier, script, mutations in groupes:
+            source = open(os.path.join(tmp, fichier), encoding="utf-8").read()
+            for nom, ancien, nouveau in mutations:
+                numero += 1
+                if source.count(ancien) != 1:
+                    sortie.append(f"{numero:2d}. {nom}\n    mutation INAPPLICABLE (texte d'origine introuvable ou ambigu)")
+                    survivantes += 1
+                    continue
+                with open(os.path.join(tmp, fichier), "w", encoding="utf-8") as f:
+                    f.write(source.replace(ancien, nouveau))
+                code, echecs = lancer_tests(tmp, script)
+                if code == 0:
+                    survivantes += 1
+                    sortie.append(f"{numero:2d}. {nom}\n    SURVIVANTE : les tests ne l'ont PAS détectée (code de sortie 0)")
+                else:
+                    sortie.append(f"{numero:2d}. {nom}\n    détectée : code de sortie {code}, {len(echecs)} test(s) en échec")
+            with open(os.path.join(tmp, fichier), "w", encoding="utf-8") as f:
+                f.write(source)
 
-    sortie += ["", f"Bilan : {len(MUTATIONS) - survivantes} règle(s) cassée(s) détectée(s) sur {len(MUTATIONS)}."]
+    total = len(MUTATIONS) + len(MUTATIONS_CHAINE)
+    sortie += ["", f"Bilan : {total - survivantes} règle(s) cassée(s) détectée(s) sur {total}."]
     if survivantes:
         sortie.append(f"{survivantes} mutation(s) survivante(s) : il manque un test.")
     texte = "\n".join(sortie)
