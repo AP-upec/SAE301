@@ -7,7 +7,7 @@
 
     <div class="carte-mise-en-page">
 
-        <form class="selection" method="get" action="{{ url_for('carte.index') }}">
+        <form class="selection" method="get" action="{{ url_for('carte.index') }}" data-attente>
             <h2>Votre choix</h2>
 
             <label for="code_insee">Commune</label>
@@ -34,8 +34,8 @@
                 {% endfor %}
             </select>
 
-            <button type="submit">Voir les résultats</button>
-            <p class="patience">Le premier calcul peut prendre une dizaine de secondes.</p>
+            <button type="submit" data-attente-bouton aria-live="polite">Voir les résultats</button>
+            <p class="patience">La récupération des données peut prendre quelques secondes.</p>
         </form>
 
         <section id="resultat" class="resultat" aria-live="polite">

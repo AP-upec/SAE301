@@ -1,0 +1,44 @@
+{% extends "base.html" %}
+
+{% block titre %}Créer un compte{% endblock %}
+
+{% block contenu %}
+    <section class="authentification" aria-labelledby="titre-inscription">
+        <nav class="authentification-onglets" aria-label="Compte">
+            <a class="actif" href="{{ url_for('connexion.inscription') }}" aria-current="page">Créer un compte</a>
+            <a href="{{ url_for('connexion.index') }}">Se connecter</a>
+        </nav>
+        <div class="authentification-carte">
+            <h1 id="titre-inscription">Créer un compte</h1>
+            <p class="authentification-introduction">Retrouvez vos résultats avec votre adresse e-mail.</p>
+            <p class="message-formulaire information" role="status">La gestion des comptes n'est pas encore activée ; ce formulaire n'enregistre pas vos identifiants.</p>
+
+            {% if erreur %}<p class="message-formulaire erreur" role="alert">{{ erreur }}</p>{% endif %}
+            {% if message %}<p class="message-formulaire information" role="status">{{ message }}</p>{% endif %}
+
+            <form class="formulaire-authentification" method="post" action="{{ url_for('connexion.inscription') }}">
+                <div class="champ-formulaire">
+                    <label for="email">E-mail</label>
+                    <input id="email" name="email" type="email" autocomplete="email" value="{{ email }}" required>
+                </div>
+                <div class="champ-formulaire">
+                    <label for="mot_de_passe">Mot de passe</label>
+                    <input id="mot_de_passe" name="mot_de_passe" type="password" autocomplete="new-password" required>
+                </div>
+                <div class="consentement-formulaire">
+                    <input id="consentement" name="consentement" type="checkbox" value="oui" required>
+                    <label for="consentement">
+                        J'accepte que mon adresse e-mail soit utilisée uniquement pour gérer mon compte. J'ai lu la
+                        <a href="{{ url_for('informations.confidentialite') }}">politique de confidentialité</a> et je sais
+                        que je peux demander la suppression de mon compte et des données associées.
+                    </label>
+                </div>
+                <button class="bouton-principal" type="submit">Créer mon compte</button>
+            </form>
+
+            <p class="authentification-lien">Déjà inscrit ?
+                <a href="{{ url_for('connexion.index') }}">Se connecter</a>
+            </p>
+        </div>
+    </section>
+{% endblock %}

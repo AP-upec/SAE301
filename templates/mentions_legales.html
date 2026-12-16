@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+
+{% block titre %}Mentions légales{% endblock %}
+
+{% block contenu %}
+    <article class="page-legale" aria-labelledby="titre-mentions">
+        <p class="surtitre">Climature · Informations</p>
+        <h1 id="titre-mentions">Mentions légales</h1>
+
+        <h2>Édition du site</h2>
+        <p>Climature est un site web pédagogique réalisé dans le cadre de la SAÉ 3.01 « Climat & Cultures » par des étudiants de deuxième année du BUT Informatique de l'IUT Créteil-Vitry (UPEC).</p>
+        <p>Équipe projet : Hakim HAMILCARO, Amir KOUYATE, Aaron PISCITELLO, Jade RAKOTOHARISOA, Sabrinah RATOVONOMENJANAHARY et Arthy SETTOURAMAN.</p>
+        <p>Responsable de publication : l'équipe du projet Climature.</p>
+
+        <h2>Hébergement</h2>
+        <p>Le site et sa base de données sont hébergés par AlwaysData. Consultez le site de <a href="https://www.alwaysdata.com/">l'hébergeur</a> pour ses informations de contact.</p>
+
+        <h2>Contact</h2>
+        <p>Pour toute question concernant le site ou vos données personnelles, écrivez à <a href="mailto:climat-ture@gmail.com">climat-ture@gmail.com</a>.</p>
+        <p>Les informations personnelles et les modalités d'exercice de vos droits sont détaillées dans la <a href="{{ url_for('informations.confidentialite') }}">politique de confidentialité</a>.</p>
+
+        <h2>Propriété intellectuelle</h2>
+        <p>Les contenus et éléments graphiques produits pour Climature sont réalisés dans le cadre du projet pédagogique. Les données climatiques sont attribuées à leur source, <a href="https://open-meteo.com/">Open-Meteo</a>. Toute réutilisation doit respecter les droits de leurs auteurs et les conditions des sources concernées.</p>
+
+        <p class="note-legale">Climature est un démonstrateur pédagogique et ne constitue pas un service de conseil agronomique ou climatique.</p>
+    </article>
+{% endblock %}
