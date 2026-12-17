@@ -103,3 +103,63 @@ def enregistrer_fact_indicateur(
                     "nb_jours_ignores": nb_jours_ignores,
                 },
             )
+
+def lire_serie_indicateur(
+    *,
+    id_session: str,
+    code_insee: str,
+    code_culture: str,
+    indicateur: str,
+    nom_modele: str,
+) -> list[dict]:
+    """Lit les valeurs disponibles d'un indicateur pour une session,
+    triées chronologiquement.
+    """
+    indicateurs_tracables = {
+        "jours_gel",
+        "gdd",
+        "stress_thermique",
+        "bilan_hydrique",
+    }
+    if indicateur not in indicateurs_tracables:
+        raise ValueError(f"Indicateur non traçable : {indicateur}")
+
+    requete = text("""
+        SELECT
+            c.code_insee,
+            c.nom_commune,
+            cu.code_culture,
+            cu.nom_culture,
+            f.indicateur,
+            t.horizon,
+            t.annee_debut,
+            t.annee_fin,
+            f.valeur,
+            f.unite,
+            f.verdict
+        FROM Fact_Indicateur AS f
+        JOIN Dim_Commune AS c ON c.code_insee = f.code_insee
+        JOIN Dim_Culture AS cu ON cu.id_culture = f.id_culture
+        JOIN Dim_Temps AS t ON t.id_temps = f.id_temps
+        JOIN Dim_Modele AS m ON m.id_modele = f.id_modele
+        WHERE f.id_session = :id_session
+          AND c.code_insee = :code_insee
+          AND cu.code_culture = :code_culture
+          AND f.indicateur = :indicateur
+          AND m.nom_modele = :nom_modele
+        ORDER BY t.annee_debut
+    """)
+
+    with Session() as session:
+        lignes = session.execute(
+            requete,
+            {
+                "id_session": id_session,
+                "code_insee": code_insee,
+                "code_culture": code_culture,
+                "indicateur": indicateur,
+                "nom_modele": nom_modele,
+            },
+        ).mappings().all()
+
+    return [dict(ligne) for ligne in lignes]
