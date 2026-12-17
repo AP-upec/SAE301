@@ -180,3 +180,17 @@ class DimsBase:
                 item["code_insee"] = str(item["code_insee"]).zfill(5)
             resultats.append(item)
         return resultats
+
+        
+    def lister_communes_avec_coordonnees(self):
+        """Toutes les communes de Dim_Commune qui ont latitude ET longitude, résultat en base ou non.
+        Sert à afficher en gris les communes pas encore calculées."""
+        curseur = self.connexion.cursor()
+        try:
+            curseur.execute("SELECT code_insee, nom_commune, latitude, longitude FROM Dim_Commune "
+                            "WHERE latitude IS NOT NULL AND longitude IS NOT NULL ORDER BY code_insee ASC")
+            lignes = curseur.fetchall()
+        finally:
+            curseur.close()
+        return [{"code_insee": str(c).zfill(5), "nom_commune": n, "latitude": la, "longitude": lo}
+                for c, n, la, lo in lignes]
