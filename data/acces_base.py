@@ -122,7 +122,7 @@ class DimsBase:
             f"SELECT 1 FROM Dim_Modele WHERE nom_modele = {self.marqueur} LIMIT 1", (nom_modele,))
         return ligne is not None
 
-    def lister_donnees_carte(self, code_culture, horizon, nom_modele=None):
+    def lister_donnees_carte(self, code_culture, horizon, nom_modele=None, id_session="precalcul-carte"):
         """Récupère les indicateurs par commune avec coordonnées pour l'affichage sur carte."""
         m = self.marqueur
         requete = f"""
@@ -154,10 +154,11 @@ class DimsBase:
                 ON t.id_temps = f.id_temps
             WHERE cu.code_culture = {m}
               AND t.horizon = {m}
+              AND f.id_session = {m}
               AND c.latitude IS NOT NULL
               AND c.longitude IS NOT NULL
         """
-        params = [code_culture, horizon]
+        params = [code_culture, horizon, id_session]
 
         if nom_modele:
             requete += f"  AND mo.nom_modele = {m}\n"
@@ -180,7 +181,6 @@ class DimsBase:
                 item["code_insee"] = str(item["code_insee"]).zfill(5)
             resultats.append(item)
         return resultats
-
         
     def lister_communes_avec_coordonnees(self):
         """Toutes les communes de Dim_Commune qui ont latitude ET longitude, résultat en base ou non.
