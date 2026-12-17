@@ -17,7 +17,7 @@ import models.db as db
 from data.acces_base import DimsBase
 from data.executeur_tests import lancer
 from models.client_api import ClientAPIErreur
-from scripts.precalculer_references import demander, precalculer
+from scripts.precalculer_references import conseil_limite, demander, precalculer, secondes_avant_nouvel_essai
 
 # Les mêmes tables que Script_v3.sql, réduites à ce que les requêtes utilisent (clé d'unicité identique)
 TABLES = """
@@ -280,6 +280,61 @@ def test_demander_renvoie_la_serie_sans_pause_quand_tout_va_bien():
     serie = demander(lambda *a: [1, 2, 3], ClientAPIErreur, "51454", "MRI_AGCM3_2_S", "reference",
                      attendre=pauses.append)
     assert serie == [1, 2, 3] and pauses == []
+
+
+LIMITE_DU_JOUR = ClientAPIErreur("Trop de demandes.", "HTTP 429 (Retry-After 52899 s)")      # environ 14 h 41
+LIMITE_COURTE = ClientAPIErreur("Trop de demandes.", "HTTP 429 (Retry-After 60 s)")
+
+
+def test_une_limite_de_la_journee_n_est_pas_attendue_ni_reessayee():
+    essais, pauses = [], []
+
+    def obtenir_serie(*a):
+        essais.append(1)
+        raise LIMITE_DU_JOUR
+
+    try:
+        demander(obtenir_serie, ClientAPIErreur, "51454", "MRI_AGCM3_2_S", "reference", attendre=pauses.append)
+    except ClientAPIErreur:
+        assert (len(essais), pauses) == (1, []), "attendre 70 s ne sert à rien : un seul essai, aucune pause"
+        return
+    raise AssertionError("l'erreur doit être relancée tout de suite")
+
+
+def test_une_limite_courte_est_attendue_puis_reessayee():
+    essais, pauses = [], []
+
+    def obtenir_serie(*a):
+        essais.append(1)
+        if len(essais) == 1:
+            raise LIMITE_COURTE
+        return [1]
+
+    assert demander(obtenir_serie, ClientAPIErreur, "51454", "MRI_AGCM3_2_S", "reference",
+                    attendre=pauses.append) == [1] and pauses == [70]
+
+
+def test_les_secondes_avant_nouvel_essai_sont_lues_dans_le_message():
+    assert secondes_avant_nouvel_essai(LIMITE_DU_JOUR) == 52899
+    assert secondes_avant_nouvel_essai(LIMITE_COURTE) == 60
+    assert secondes_avant_nouvel_essai(ClientAPIErreur("indisponible", "HTTP 429")) is None
+
+
+def test_le_conseil_n_apparait_que_pour_une_limite_longue():
+    assert "14 h 41 min" in conseil_limite([str(LIMITE_DU_JOUR), str(LIMITE_COURTE)])
+    assert "autre réseau" in conseil_limite([str(LIMITE_DU_JOUR)])
+    assert conseil_limite([str(LIMITE_COURTE)]) is None and conseil_limite([]) is None
+    assert conseil_limite([str(ClientAPIErreur("indisponible", "HTTP 500"))]) is None
+
+
+def test_precalcul_limite_de_la_journee_abandonne_sans_pause_et_donne_le_conseil_une_fois():
+    def obtenir_serie(*a):
+        raise LIMITE_DU_JOUR
+
+    communes = [("31555", "Toulouse", 43.6), ("51454", "Reims", 49.2583)]
+    (reussies, echecs), enregistrees, pauses, messages = lancer_precalcul(obtenir_serie, communes)
+    assert (reussies, echecs, enregistrees, pauses) == (0, ["Toulouse", "Reims"], [], [])
+    assert len([m for m in messages if "limite de demandes" in m]) == 1, messages
 
 
 if __name__ == "__main__":

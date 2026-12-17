@@ -14,8 +14,9 @@ manquante), et un verdict :
     A VERIFIER  des jours manquent, ou plus de 50 % des jours de la fenêtre sont inutilisables ;
     ECHEC       l'API n'a pas répondu (après 3 essais).
 
-Les séries sont gardées dans le cache : relancer le script ne redemande pas ce qui a déjà réussi.
-Compte quelques minutes (une série de 30 ans par commune et par modèle pour la référence).
+Les séries sont gardées dans le cache (24 h, 20 Mo au maximum : environ un modèle pour les 10 communes ; les plus
+anciennes sont supprimées en premier). Compte une demi-heure à une heure pour les 2 modèles : l'API refuse souvent
+les demandes et le script attend 70 s à chaque refus.
 """
 import re
 import sys
@@ -24,7 +25,7 @@ from datetime import date
 from pathlib import Path
 
 from models.client_api import HORIZONS
-from scripts.precalculer_references import demander
+from scripts.precalculer_references import conseil_limite, demander
 
 MODELES_DU_CONTRAT = ["MRI_AGCM3_2_S", "CMCC_CM2_VHR4"]
 MOIS_FENETRE = range(4, 11)          # 1er avril -> 31 octobre (contrat, partie C)
@@ -101,6 +102,13 @@ def resume(lignes, modeles):
         texte.append(f"{modele} : {len(des_modeles) - len(problemes)} OK sur {len(des_modeles)}")
         for ligne in problemes:
             texte.append(f"    {ligne['statut']} - {ligne['nom']}, horizon {ligne['horizon']} : {ligne['raison']}")
+    echecs = [ligne["raison"] for ligne in lignes if ligne["statut"] == "ECHEC"]
+    if echecs:
+        texte.append("\nECHEC = série non reçue, donc non vérifiée (ce n'est pas un problème de données ; "
+                     "A VERIFIER, lui, est un problème de données).")
+        conseil = conseil_limite(echecs)
+        if conseil:
+            texte.append(conseil)
     return "\n".join(texte)
 
 

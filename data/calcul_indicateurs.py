@@ -151,7 +151,9 @@ def _verdict(indicateur, valeur, culture, horizon="2050", ref_bilan=None):
         r = valeur / culture["gdd_maturite_cj"]
         return "viable" if r >= 1 else ("a_risque" if r >= 0.9 else "non_viable")
     if indicateur == "jours_gel":
-        return "viable" if valeur == 0 else ("a_risque" if valeur <= 3 else "non_viable")
+        # valeur = nombre moyen de jours de gel PAR AN : viable sous 1 jour par an (décision 15 du contrat).
+        # Avec « == 0 », un seul jour de gel en 10 ans (0,1 jour par an) classait déjà « à risque ».
+        return "viable" if valeur < 1 else ("a_risque" if valeur <= 3 else "non_viable")
     if indicateur == "stress_thermique":
         return "viable" if valeur <= 5 else ("a_risque" if valeur <= 15 else "non_viable")
     if indicateur == "bilan_hydrique":

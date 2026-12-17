@@ -92,7 +92,27 @@ Pour **vérifier que les 2 modèles du contrat donnent des données** pour les 1
 python -m scripts.verifier_modeles
 ```
 
-Le script affiche une ligne par commune, modèle et horizon (OK, A VERIFIER ou ECHEC) puis un résumé. Les séries reçues sont gardées dans le cache.
+Le script affiche une ligne par commune, modèle et horizon (OK, A VERIFIER ou ECHEC) puis un résumé. Les séries reçues sont gardées dans le cache (24 h, 20 Mo : environ un modèle pour les 10 communes). Compte une demi-heure à une heure pour les 2 modèles : l'API refuse souvent les demandes et le script attend 70 s à chaque refus.
+
+### Si l'API répond « 429 » (trop de demandes)
+
+Open-Meteo accepte 10 000 « appels » par jour et 5 000 par heure, comptés par connexion. Une série longue compte beaucoup plus qu'une série courte : d'après la formule publiée par Open-Meteo (jours ÷ 14 × variables ÷ 10), avec nos 4 variables, une série de référence de 30 ans pèse environ 313 appels et une série de 10 ans environ 104. Vérifier les 2 modèles pour les 10 communes (80 séries) dépasse donc la limite d'une journée.
+
+- Si le message donne un `Retry-After` court (60 s), les scripts attendent 70 s et réessaient.
+- S'il donne un `Retry-After` de plus de 5 minutes, la limite de l'heure ou du jour est atteinte : les scripts n'attendent plus, ils l'indiquent et s'arrêtent sur cette série. Relancer plus tard (la limite du jour est remise à zéro à minuit UTC, soit 1 h du matin en hiver à Paris) ou depuis un autre réseau.
+- Un « ECHEC » du script de vérification veut dire « série non reçue, donc non vérifiée » ; ce n'est pas un problème de données.
+
+### Comprendre un verdict : le diagnostic des cultures
+
+Pour savoir **quel indicateur rend une culture « non viable »** (et de combien), sans écrire en base :
+
+```bash
+python -m scripts.diagnostic_cultures                  # toutes les communes : une ligne par culture, puis un résumé
+python -m scripts.diagnostic_cultures Reims            # le détail d'une commune (valeur et verdict de chaque indicateur)
+python -m scripts.diagnostic_cultures Reims CMCC_CM2_VHR4   # idem avec l'autre modèle (par défaut : MRI_AGCM3_2_S)
+```
+
+Les seuils des cultures sont lus dans `sql/Script_v3.sql`, la référence de l'eau est recalculée depuis la série de référence, et les séries passent par le même cache que `verifier_modeles` (le modèle reçu en dernier n'est pas redemandé, les plus anciens oui). Lettres : V viable, R à risque, N non viable ; entre parenthèses, le facteur limitant.
 
 Les requêtes de contrôle et de synthèse sont dans `sql/requete_etoile.sql` : à lancer dans la base, après au moins un calcul depuis l'application.
 
@@ -101,10 +121,12 @@ Les requêtes de contrôle et de synthèse sont dans `sql/requete_etoile.sql` : 
 À lancer depuis la racine du projet :
 
 ```bash
-python data/test_calcul_indicateurs.py     # 52 tests du module de calcul
+python data/test_calcul_indicateurs.py     # 54 tests du module de calcul
 python data/test_chaine.py                 # 26 tests de la chaîne calcul → enregistrement (dont la fourchette des 2 modèles)
-python -m tests.test_reference_bilan       # 17 tests de la clé avec id_session, de la référence du bilan et du précalcul
-python -m tests.test_verifier_modeles      # 10 tests du script de vérification des 2 modèles
+python -m tests.test_reference_bilan       # 22 tests de la clé avec id_session, de la référence du bilan, du précalcul et des limites de l'API
+python -m tests.test_verifier_modeles      # 11 tests du script de vérification des 2 modèles
+python -m tests.test_diagnostic_cultures   # 13 tests du script de diagnostic des cultures
+python -m tests.test_verifier_archive      # 17 tests du contrôle de l'archive à déposer (secrets, .env, fichiers cités)
 python -m tests.test_identite             # tests de l'identifiant de session
 python -m tests.test_cache                 # tests du cache
 python -m tests.test_client_api            # tests du client API
@@ -113,6 +135,21 @@ python data/preuve_mutation.py             # preuve que les tests détectent une
 ```
 
 Chaque script affiche un résultat par test et se termine par un code de sortie 0 si tout est bon.
+
+## Fabriquer et contrôler l'archive à déposer
+
+Le `.gitignore` protège le dépôt Git, **pas un zip fabriqué à la main** : si on zippe tout le dossier du projet, le fichier `.env` (avec le mot de passe de la base) part avec. C'est ce qui est arrivé au sprint 1. On ne fabrique donc plus l'archive à la main.
+
+```bash
+git switch main && git pull                      # on part de la dernière version validée
+python scripts/verifier_archive.py --fabriquer ../sae301-sprint2.zip
+```
+
+Le script crée le zip **à partir de Git** (seuls les fichiers enregistrés par commit y entrent : jamais le `.env`), puis contrôle le zip lui-même : aucun fichier `.env`, aucune clé, aucun dossier `.git`, `cache/` ou `venv/` ; aucun mot de passe écrit en clair ; **aucune des vraies valeurs de ton `.env` local** (elles ne sont jamais affichées) ; aucun traceur d'adresse web (le mot-clé des liens suivis) ; tous les fichiers cités dans `docs/` sont présents ; `docs/url-site.txt` et la fiche `docs/REVUE-SPRINT-2...` sont présents. Il se termine par le code 0 si rien n'est signalé, 1 sinon.
+
+Pour contrôler un zip déjà fait : `python scripts/verifier_archive.py mon_archive.zip`. Sans argument, le script contrôle les fichiers suivis par Git. L'option `--historique` cherche aussi un `.env` déjà versionné.
+
+**Si un mot de passe a été livré :** le changer tout de suite dans AlwaysData (Bases de données, MySQL, Utilisateurs), mettre le nouveau dans le `.env` du serveur et redémarrer le site, puis dans le `.env` de chaque membre de l'équipe. Un `.env` envoyé une fois est à considérer comme public.
 
 ## Documentation
 

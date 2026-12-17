@@ -195,6 +195,13 @@ def test_bilan_hydrique_avec_pluie():
     assert abs(r["valeur"] - 14.87) <= 0.05, f"bilan attendu 14.87 (+/- 0.05), obtenu {r['valeur']}"
 
 
+def test_bilan_hydrique_nul_sans_pluie_et_sans_evapotranspiration():
+    # t_min = t_max = 15 °C : aucun écart de température, donc ET0 = 0 (formule de Hargreaves) ; précip 0
+    # bilan = 0 - 0 = 0 mm exactement ; plus humide que la référence de Reims (-300 mm)  ->  viable
+    r = appeler([jour("2050-06-21", t_min=15.0, t_max=15.0, precip=0.0)], "vigne", "bilan_hydrique")
+    verifier(r, nb_annees=1, nb_jours_ignores=0, verdict="viable", unite="mm", valeur=0.0)
+
+
 def test_rayonnement_extraterrestre_valeur_publiee_fao56():
     # Valeur de référence publiée (FAO-56, exemple 8) : latitude 20 °S, 3 septembre (jour 246)
     # Ra = 32.2 MJ/m²/jour. Le module renvoie des mm/jour : on divise par 0.408 pour comparer.
@@ -317,9 +324,18 @@ def test_horizon_2030_prend_2021_2030():
 # Verdicts : les frontières exactes de la partie C du contrat
 # ======================================================================================
 def test_verdict_jours_gel_frontieres():
+    # Contrat, partie C et décision 15 : viable sous 1 jour de gel par an, à risque de 1 à 3 inclus, non viable au-delà.
     v = DIMS.lire_culture("vigne")
-    assert [calc._verdict("jours_gel", x, v) for x in (0, 0.5, 3, 3.01)] == \
-        ["viable", "a_risque", "a_risque", "non_viable"]
+    assert [calc._verdict("jours_gel", x, v) for x in (0, 0.1, 0.9, 1, 3, 3.01)] == \
+        ["viable", "viable", "viable", "a_risque", "a_risque", "non_viable"]
+
+
+def test_un_seul_jour_de_gel_en_dix_ans_est_viable():
+    # Cas relevé par le prof (maïs à Toulouse : 0,1 jour de gel par an classé « à risque »).
+    # vigne, horizon 2050 = 2041-2050 : un jour valide par année, à t_min 5.0 sauf le 10/04/2045 à -3.0 (< -2.0).
+    #   total sur les 10 années = 1 jour de gel  ->  1 / 10 = 0.1 jour par an  ->  viable (l'ancienne règle : à risque)
+    serie = [jour(f"{an}-04-10", t_min=-3.0 if an == 2045 else 5.0) for an in range(2041, 2051)]
+    verifier(appeler(serie, "vigne", "jours_gel"), valeur=0.1, nb_annees=10, verdict="viable")
 
 
 def test_verdict_stress_thermique_frontieres():

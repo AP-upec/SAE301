@@ -96,6 +96,16 @@ def test_un_modele_en_echec_n_arrete_pas_les_autres_lignes_et_le_resume_le_dit()
     texte = resume(lignes, ["MRI_AGCM3_2_S", "CMCC_CM2_VHR4"])
     assert "MRI_AGCM3_2_S : 8 OK sur 8" in texte and "CMCC_CM2_VHR4 : 4 OK sur 8" in texte, texte
     assert "ECHEC - Toulouse" in texte
+    assert "série non reçue" in texte and "autre réseau" not in texte, "un HTTP 500 n'est pas une limite de l'API"
+
+
+def test_le_resume_explique_une_limite_de_la_journee_de_l_api():
+    def obtenir_serie(code, modele, horizon):
+        raise ClientAPIErreur("Trop de demandes.", "HTTP 429 (Retry-After 52899 s)")
+
+    lignes, _ = lancer_verification(obtenir_serie)
+    texte = resume(lignes, ["MRI_AGCM3_2_S", "CMCC_CM2_VHR4"])
+    assert "MRI_AGCM3_2_S : 0 OK sur 8" in texte and "14 h 41 min" in texte and "autre réseau" in texte, texte
 
 
 def test_une_limite_429_fait_une_pause_puis_reessaie():

@@ -15,12 +15,32 @@ Compte 5 à 15 minutes par modèle (une série de 30 ans par commune). Si l'API 
 demandes), le script attend 70 s et réessaie. Il peut être relancé sans risque : une ligne déjà
 enregistrée est simplement remplacée. Il écrit uniquement dans Ref_Bilan_Hydrique.
 """
+import re
 import sys
 import time
 
 from data.calcul_indicateurs import bilans_annuels, statistiques_reference
 
 MODELE_PAR_DEFAUT = "MRI_AGCM3_2_S"
+LIMITE_LONGUE_S = 300        # au-delà, attendre 70 s ne sert à rien : la limite de l'heure ou du jour est atteinte
+
+
+def secondes_avant_nouvel_essai(erreur):
+    """Lit « Retry-After NNN s » dans le message d'une erreur 429. Renvoie None s'il n'y est pas."""
+    trouve = re.search(r"Retry-After (\d+)", str(erreur))
+    return int(trouve.group(1)) if trouve else None
+
+
+def conseil_limite(textes):
+    """Phrase à afficher si une des erreurs est une limite LONGUE (celle de l'heure ou du jour), sinon None.
+    L'API Open-Meteo compte la longueur des séries : une série de 30 ans pèse beaucoup plus qu'une de 10 ans."""
+    attentes = [s for s in (secondes_avant_nouvel_essai(t) for t in textes) if s and s > LIMITE_LONGUE_S]
+    if not attentes:
+        return None
+    s = max(attentes)
+    return (f"L'API a atteint sa limite de demandes (nouvel essai possible dans environ {s // 3600} h "
+            f"{s % 3600 // 60:02d} min). Relance plus tard, ou depuis un autre réseau (partage de connexion du téléphone) : "
+            "la limite est comptée par connexion.")
 
 
 def demander(obtenir_serie, erreur_api, code_insee, modele, horizon, attendre=time.sleep, pause_s=70,
@@ -30,8 +50,9 @@ def demander(obtenir_serie, erreur_api, code_insee, modele, horizon, attendre=ti
         try:
             return obtenir_serie(code_insee, modele, horizon)
         except erreur_api as erreur:
-            if "429" not in str(erreur) or essai == 2:
-                raise
+            attente = secondes_avant_nouvel_essai(erreur)
+            if "429" not in str(erreur) or essai == 2 or (attente and attente > LIMITE_LONGUE_S):
+                raise                      # autre erreur, dernier essai, ou limite trop longue pour attendre
             afficher(f"  limite de l'API atteinte : pause de {pause_s} s (essai {essai + 1}/3)...")
             attendre(pause_s)
 
@@ -43,13 +64,17 @@ def precalculer(communes, modele, obtenir_serie, erreur_api, enregistrer, attend
     `communes` : liste de (code_insee, nom, latitude). `enregistrer` : fonction qui reçoit
     code_insee, nom_modele, bilan_moyen_mm, ecart_type_mm, nb_annees (voir models.db).
     Renvoie (nombre de communes enregistrées, liste des noms des communes en échec)."""
-    reussies, echecs = 0, []
+    reussies, echecs, conseil_donne = 0, [], False
     for code_insee, nom, latitude in communes:
         try:
             serie = demander(obtenir_serie, erreur_api, code_insee, modele, "reference", attendre, pause_s, afficher)
         except erreur_api as erreur:
             afficher(f"{nom:<12} ÉCHEC : {erreur}")
             echecs.append(nom)
+            conseil = None if conseil_donne else conseil_limite([str(erreur)])
+            if conseil:
+                afficher(conseil)
+                conseil_donne = True
             continue
         statistiques = statistiques_reference(bilans_annuels(serie, float(latitude), "reference"))
         if statistiques is None:

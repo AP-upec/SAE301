@@ -88,7 +88,7 @@ son `message` et on n'affiche aucune valeur.
 - `python data/test_chaine.py` : 26 tests sur les valeurs envoyées en base (résultats calculés à la main), dont la fourchette entre les 2 modèles.
 - La chaîne a été essayée avec la vraie fonction `enregistrer_fact_indicateur` sur une copie de la structure de `Fact_Indicateur` :
   5 lignes écrites, et un second appel avec les mêmes choix remplace les lignes au lieu d'en ajouter.
-- Les tests du calcul : `python data/test_calcul_indicateurs.py` (52 tests) et `python data/test_seuils_base.py` (6 tests sur la vraie base).
+- Les tests du calcul : `python data/test_calcul_indicateurs.py` (54 tests) et `python data/test_seuils_base.py` (6 tests sur la vraie base).
 
 ## À savoir
 
