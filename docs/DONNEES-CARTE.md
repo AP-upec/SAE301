@@ -65,3 +65,38 @@ Indicateurs possibles : `jours_gel`, `gdd`, `stress_thermique`, `bilan_hydrique`
 - Les résultats « précalculés » viennent de `scripts/precalculer_carte.py` (identifiant technique `precalcul-carte`).
 - Les données sont déjà prêtes pour le S51 : appeler la fonction deux fois (`reference` puis `2050`) et comparer
   `verdict` donne la carte avant/après.
+
+## Carte avant / après (S51)
+
+```python
+from data.donnees_carte import preparer_carte_avant_apres, resumer_bascule
+
+points = preparer_carte_avant_apres(DimsBase(connexion), "vigne")                 # reference -> 2050
+points = preparer_carte_avant_apres(DimsBase(connexion), "vigne", nom_modele="MRI_AGCM3_2_S")   # un seul modèle
+legende = resumer_bascule(points)       # {"degrade": 6, "stable": 3, "ameliore": 0, "incomplet": 1}
+```
+
+Un point par commune :
+
+```json
+{
+  "code_insee": "51454", "nom_commune": "Reims", "latitude": 49.2583, "longitude": 4.0317,
+  "code_culture": "vigne", "horizon_avant": "reference", "horizon_apres": "2050",
+  "verdict_avant": "viable", "verdict_apres": "non_viable",
+  "evolution": "degrade", "bascule": true, "complet": true,
+  "modeles_comparables": true, "modeles_avant": ["MRI_AGCM3_2_S"], "modeles_apres": ["MRI_AGCM3_2_S"],
+  "accord_modeles_apres": true, "facteurs_limitants_apres": ["bilan_hydrique"],
+  "variations": {"bilan_hydrique": {"unite": "mm", "valeur_avant": -90.0, "valeur_apres": -271.3,
+                 "difference": -181.3, "verdict_avant": "a_risque", "verdict_apres": "non_viable"}}
+}
+```
+
+| Champ | Sens |
+| --- | --- |
+| `evolution` | `stable`, `degrade` (verdict pire en 2050), `ameliore`, ou `null` si l'un des deux verdicts manque |
+| `bascule` | `true` si `degrade` : à mettre en évidence sur la carte |
+| `complet` | `false` si un des deux horizons n'est pas calculé : afficher en gris |
+| `modeles_comparables` | `false` si les modèles ne sont pas les mêmes avant et après : comparaison à signaler ou à éviter |
+| `variations.<indicateur>.difference` | valeur après − valeur avant (moyenne des modèles), dans l'unité de l'indicateur |
+
+Verdicts comparés = pire verdict parmi les modèles, des deux côtés. Aucun verdict n'est jamais deviné.

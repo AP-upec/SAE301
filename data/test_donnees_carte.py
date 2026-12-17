@@ -15,7 +15,8 @@ import sqlite3
 import sys
 
 from acces_base import DimsBase
-from donnees_carte import agreger_par_commune, preparer_donnees_carte
+from donnees_carte import (agreger_par_commune, preparer_donnees_carte, preparer_carte_avant_apres,
+                           resumer_bascule)
 from executeur_tests import lancer
 
 
@@ -175,6 +176,65 @@ def test_communes_sans_resultat_sont_renvoyees_non_calculees():
 def test_base_vide_donne_tous_les_points_non_calcules():
     points = preparer_donnees_carte(DimsBase(base_de_test()), "vigne", "2050")
     assert len(points) == 3 and all(not p["calcule"] for p in points)
+
+
+# --- Carte avant / après (S51) ------------------------------------------------------------
+def jeu_avant_apres():
+    """Un seul modèle, deux horizons. Reims : viable -> non_viable (dégradé). Briançon : non_viable des deux côtés
+    (stable). Dijon : a_risque -> viable (amélioré). Toulouse : aucun résultat."""
+    c = base_de_test()
+    c.execute("INSERT INTO Dim_Commune VALUES ('21231', 'Dijon', 47.32, 5.04)")
+    donnees = [("51454", 1, "viable", 0.0, "viable", 1, "non_viable", 8.0),
+               ("05023", 1, "non_viable", 9.0, "non_viable", 1, "non_viable", 12.0),
+               ("21231", 1, "a_risque", 2.0, "viable", 1, "viable", 0.0)]
+    for insee, modele, v_avant, gel_avant, _, _, v_apres, gel_apres in donnees:
+        ajouter(c, insee, modele, "jours_gel", gel_avant, v_avant, temps=1)
+        ajouter(c, insee, modele, "viabilite", None, v_avant, temps=1, unite=None)
+        ajouter(c, insee, modele, "jours_gel", gel_apres, v_apres, temps=4)
+        ajouter(c, insee, modele, "viabilite", None, v_apres, temps=4, unite=None)
+    return c
+
+
+def test_avant_apres_degrade_stable_ameliore():
+    points = par_code(preparer_carte_avant_apres(DimsBase(jeu_avant_apres()), "vigne"))
+    assert points["51454"]["evolution"] == "degrade" and points["51454"]["bascule"] is True
+    assert points["05023"]["evolution"] == "stable" and points["05023"]["bascule"] is False
+    assert points["21231"]["evolution"] == "ameliore" and points["21231"]["bascule"] is False
+    assert points["51454"]["verdict_avant"] == "viable" and points["51454"]["verdict_apres"] == "non_viable"
+
+
+def test_avant_apres_difference_par_indicateur():
+    gel = par_code(preparer_carte_avant_apres(DimsBase(jeu_avant_apres()), "vigne"))["51454"]["variations"]["jours_gel"]
+    assert (gel["valeur_avant"], gel["valeur_apres"], gel["difference"]) == (0.0, 8.0, 8.0), gel
+    assert gel["unite"] == "jours" and gel["verdict_avant"] == "viable" and gel["verdict_apres"] == "non_viable"
+
+
+def test_avant_apres_commune_sans_resultat_pas_de_verdict_invente():
+    t = par_code(preparer_carte_avant_apres(DimsBase(jeu_avant_apres()), "vigne"))["31555"]
+    assert t["evolution"] is None and t["bascule"] is False and t["complet"] is False
+    assert t["verdict_avant"] is None and t["verdict_apres"] is None
+
+
+def test_avant_apres_un_seul_horizon_calcule_donne_incomplet():
+    c = base_de_test()
+    ajouter(c, "51454", 1, "viabilite", None, "viable", temps=1, unite=None)       # rien en 2050
+    reims = par_code(preparer_carte_avant_apres(DimsBase(c), "vigne"))["51454"]
+    assert reims["evolution"] is None and reims["verdict_avant"] == "viable" and reims["verdict_apres"] is None
+
+
+def test_avant_apres_modeles_differents_signales_non_comparables():
+    c = jeu_avant_apres()
+    ajouter(c, "51454", 2, "viabilite", None, "viable", temps=4, unite=None)       # 2e modèle seulement en 2050
+    points = par_code(preparer_carte_avant_apres(DimsBase(c), "vigne"))
+    assert points["51454"]["modeles_comparables"] is False, "1 modèle avant, 2 après : comparaison déséquilibrée"
+    assert points["05023"]["modeles_comparables"] is True
+    un_modele = par_code(preparer_carte_avant_apres(DimsBase(c), "vigne", nom_modele="MRI_AGCM3_2_S"))
+    assert un_modele["51454"]["modeles_comparables"] is True
+
+
+def test_avant_apres_resume_pour_la_legende():
+    points = preparer_carte_avant_apres(DimsBase(jeu_avant_apres()), "vigne")
+    assert resumer_bascule(points) == {"degrade": 1, "stable": 1, "ameliore": 1, "incomplet": 1}
 
 
 if __name__ == "__main__":

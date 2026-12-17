@@ -130,3 +130,68 @@ def preparer_donnees_carte(dims, code_culture, horizon, nom_modele=None):
         if commune["code_insee"] not in calcules:
             points.append(_point_non_calcule(commune, code_culture, nom_culture, horizon))
     return sorted(points, key=lambda p: p["code_insee"])
+
+
+# --- Carte avant / après (S51) -----------------------------------------------------------------
+def _evolution(verdict_avant, verdict_apres):
+    """'stable', 'degrade', 'ameliore', ou None si l'un des deux verdicts manque (jamais de devinette)."""
+    if verdict_avant not in ORDRE_VERDICT or verdict_apres not in ORDRE_VERDICT:
+        return None
+    ecart = ORDRE_VERDICT[verdict_apres] - ORDRE_VERDICT[verdict_avant]
+    return "stable" if ecart == 0 else ("degrade" if ecart > 0 else "ameliore")
+
+
+def comparer_points(points_avant, points_apres, horizon_avant, horizon_apres):
+    """Rapproche, commune par commune, les points d'un horizon « avant » et d'un horizon « après »."""
+    apres_par_code = {p["code_insee"]: p for p in points_apres}
+    resultat = []
+    for avant in points_avant:
+        apres = apres_par_code.get(avant["code_insee"])
+        if apres is None:
+            continue
+        variations = {}
+        for nom in sorted(set(avant["indicateurs"]) | set(apres["indicateurs"])):
+            a, b = avant["indicateurs"].get(nom), apres["indicateurs"].get(nom)
+            moy_a = a["valeur_moy"] if a else None
+            moy_b = b["valeur_moy"] if b else None
+            variations[nom] = {
+                "unite": (a or b)["unite"],
+                "valeur_avant": moy_a, "valeur_apres": moy_b,
+                "difference": round(moy_b - moy_a, 2) if moy_a is not None and moy_b is not None else None,
+                "verdict_avant": a["verdict"] if a else None, "verdict_apres": b["verdict"] if b else None,
+            }
+        evolution = _evolution(avant["verdict"], apres["verdict"])
+        resultat.append({
+            "code_insee": avant["code_insee"], "nom_commune": avant["nom_commune"],
+            "latitude": avant["latitude"], "longitude": avant["longitude"],
+            "code_culture": avant["code_culture"], "nom_culture": avant["nom_culture"] or apres["nom_culture"],
+            "horizon_avant": horizon_avant, "horizon_apres": horizon_apres,
+            "verdict_avant": avant["verdict"], "verdict_apres": apres["verdict"],
+            "evolution": evolution,
+            "bascule": evolution == "degrade",
+            "complet": evolution is not None,
+            # comparaison équitable seulement si les mêmes modèles ont été utilisés des deux côtés
+            "modeles_comparables": avant["modeles"] == apres["modeles"] and bool(avant["modeles"]),
+            "modeles_avant": avant["modeles"], "modeles_apres": apres["modeles"],
+            "accord_modeles_apres": apres["accord_modeles"],
+            "facteurs_limitants_apres": apres["facteurs_limitants"],
+            "variations": variations,
+        })
+    return sorted(resultat, key=lambda p: p["code_insee"])
+
+
+def preparer_carte_avant_apres(dims, code_culture, horizon_avant="reference", horizon_apres="2050",
+                               nom_modele=None):
+    """Un point par commune avec le verdict avant, le verdict après et l'évolution (stable/degrade/ameliore).
+    Conseil : tant que tous les modèles ne sont pas calculés des deux côtés, passer nom_modele="MRI_AGCM3_2_S"."""
+    avant = preparer_donnees_carte(dims, code_culture, horizon_avant, nom_modele)
+    apres = preparer_donnees_carte(dims, code_culture, horizon_apres, nom_modele)
+    return comparer_points(avant, apres, horizon_avant, horizon_apres)
+
+
+def resumer_bascule(points):
+    """Compte pour la légende : {'degrade': 6, 'stable': 3, 'ameliore': 0, 'incomplet': 1}."""
+    resume = {"degrade": 0, "stable": 0, "ameliore": 0, "incomplet": 0}
+    for p in points:
+        resume[p["evolution"] or "incomplet"] += 1
+    return resume
