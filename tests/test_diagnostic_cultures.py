@@ -194,6 +194,40 @@ def test_aucune_serie_recue_donne_un_echec_sans_pause_et_le_conseil():
     assert "autre réseau" in resume(resultats, CULTURES)
 
 
+def test_les_periodes_propres_a_une_culture_visent_des_cultures_qui_existent_dans_le_script():
+    from data.calcul_indicateurs import FENETRES_PAR_CULTURE
+    cultures = lire_cultures_du_script()
+    for culture, _indicateur in FENETRES_PAR_CULTURE:
+        assert culture in cultures, f"{culture} a une période propre mais n'existe pas dans Dim_Culture"
+    assert cultures["ble_tendre"]["seuil_stress_thermique_c"] == 30.0
+    assert cultures["pomme_de_terre"]["seuil_stress_thermique_c"] == 30.0
+
+
+def test_canicule_d_aout_et_gel_d_hiver_de_bout_en_bout():
+    # Mêmes séries que ci-dessus, mais août à 38 °C (t_max) et de novembre à mars à -12 °C (t_min).
+    # Blé (stress > 30 °C, mai-juillet) : août ne compte pas -> 0 jour de chaleur. Vigne (stress > 35 °C,
+    # avril-octobre) : les 31 jours d'août comptent -> 31 jours, non viable (chaleur). Olivier (gel < -8 °C,
+    # novembre-mars) : 30 + 31 + 31 + 28 + 31 = 151 jours par an (152 les années bissextiles) -> non viable (gel).
+    def chaud_et_froid(code, modele, horizon):
+        serie = []
+        for ligne in SERIES[(code, horizon)]:
+            mois = int(ligne["date"][5:7])
+            serie.append({**ligne, "t_max": 38.0 if mois == 8 else ligne["t_max"],
+                          "t_min": -12.0 if (mois >= 11 or mois <= 3) else ligne["t_min"]})
+        return serie
+    resultats, _ = lancer_diagnostic(obtenir_serie=chaud_et_froid)
+    cultures = resultats[0]["cultures"]
+    ble_2050 = cultures["ble_tendre"][3]
+    assert ble_2050["horizon"] == "2050"
+    assert ble_2050["indicateurs"]["stress_thermique"] == {"valeur": 0.0, "verdict": "viable"}, ble_2050
+    vigne_2050 = cultures["vigne"][3]
+    assert vigne_2050["indicateurs"]["stress_thermique"] == {"valeur": 31.0, "verdict": "non_viable"}, vigne_2050
+    olivier_2050 = cultures["olivier"][3]
+    gel = olivier_2050["indicateurs"]["jours_gel"]
+    assert 151.0 <= gel["valeur"] <= 152.0 and gel["verdict"] == "non_viable", olivier_2050
+    assert olivier_2050["verdict"] == "non_viable" and olivier_2050["facteur"] == ["jours_gel"], olivier_2050
+
+
 def test_le_nom_de_la_commune_se_compare_sans_accent_ni_majuscule():
     assert _sans_accent("Orléans") == _sans_accent("ORLEANS") == "orleans"
 

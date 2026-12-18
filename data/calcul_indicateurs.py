@@ -31,7 +31,19 @@ from datetime import date
 
 HORIZONS = {"2030": (2021, 2030), "2040": (2031, 2040), "2050": (2041, 2050),
             "reference": (1991, 2020)}
-FENETRE = ((4, 1), (10, 31))          # 1er avril -> 31 octobre (MVP, toutes cultures)
+FENETRE = ((4, 1), (10, 31))          # 1er avril -> 31 octobre : période par défaut (toutes cultures, tous indicateurs)
+
+# Exceptions à la période par défaut (décision 16 du contrat) : une période propre à UNE culture et UN indicateur.
+# Chaque exception a une raison agronomique (sources dans docs/CONTRAT-INTERFACE.md, décision 16).
+# Le bilan hydrique n'a jamais d'exception : sa référence 1991-2020 (Ref_Bilan_Hydrique) est calculée une seule
+# fois par commune, avec la période par défaut, et doit se comparer à des valeurs calculées sur la même période.
+FENETRES_PAR_CULTURE = {
+    # Blé tendre : la chaleur compte de la floraison (mai) à la récolte (juillet), pas après.
+    ("ble_tendre", "stress_thermique"): ((5, 1), (7, 31)),
+    # Olivier : ce qui le limite, c'est le gel d'HIVER (novembre à mars). Cette période enjambe le 1er janvier :
+    # pour chaque année civile, on compte janvier-mars et novembre-décembre de la même année.
+    ("olivier", "jours_gel"): ((11, 1), (3, 31)),
+}
 INDICATEURS = ["jours_gel", "gdd", "stress_thermique", "bilan_hydrique"]
 UNITES = {"jours_gel": "jours", "gdd": "°C·j", "stress_thermique": "jours", "bilan_hydrique": "mm"}
 ORDRE_VERDICT = {"viable": 0, "a_risque": 1, "non_viable": 2}
@@ -45,6 +57,21 @@ SEUIL_NON_VIABLE_SIGMA = 1.5          # aggravation > 1,5 σ  : non viable ; ent
 
 def _erreur(code, message):
     return {"erreur": code, "message": message}
+
+
+def fenetre_de(code_culture, indicateur):
+    """Période ((mois, jour), (mois, jour)) sur laquelle on compte cet indicateur pour cette culture."""
+    return FENETRES_PAR_CULTURE.get((code_culture, indicateur), FENETRE)
+
+
+def _dans_fenetre(jour, fenetre):
+    """Vrai si la date `jour` est dans la période (bornes comprises). Une période dont le début est après la fin
+    (novembre -> mars) enjambe le 1er janvier : on garde alors le début de l'année ET la fin de l'année."""
+    debut, fin = fenetre
+    mois_jour = (jour.month, jour.day)
+    if debut <= fin:
+        return debut <= mois_jour <= fin
+    return mois_jour >= debut or mois_jour <= fin
 
 
 # --- ET0 par Hargreaves-Samani (FAO-56) --------------------------------------
@@ -101,7 +128,7 @@ def bilans_annuels(serie, latitude, horizon="reference"):
     totaux, retenus, ignores = {}, 0, 0
     for ligne in serie:
         jour = date.fromisoformat(ligne["date"])
-        if not (an_debut <= jour.year <= an_fin and FENETRE[0] <= (jour.month, jour.day) <= FENETRE[1]):
+        if not (an_debut <= jour.year <= an_fin and _dans_fenetre(jour, FENETRE)):
             continue
         retenus += 1
         c = _contribution_jour("bilan_hydrique", ligne, None, latitude, jour.timetuple().tm_yday)
@@ -232,10 +259,11 @@ def _calculer(serie, id_culture, indicateur, horizon, modele, identite, dims):
                 "facteur_limitant": responsables or None,
                 "nb_jours_ignores": max(r["nb_jours_ignores"] for r in resultats)}
 
-    # 4. Garder les jours de la période et de la fenêtre
+    # 4. Garder les jours de la période et de la fenêtre (propre à la culture pour certains indicateurs)
     an_debut, an_fin = HORIZONS[horizon]
+    fenetre = fenetre_de(id_culture, indicateur)
     dans_fenetre = [(d, l) for d, l in jours
-                    if an_debut <= d.year <= an_fin and FENETRE[0] <= (d.month, d.day) <= FENETRE[1]]
+                    if an_debut <= d.year <= an_fin and _dans_fenetre(d, fenetre)]
     if not dans_fenetre:
         return _erreur("SERIE_VIDE", "Aucun jour de la série ne tombe dans la période et la fenêtre.")
 
