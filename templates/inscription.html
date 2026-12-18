@@ -11,10 +11,8 @@
         <div class="authentification-carte">
             <h1 id="titre-inscription">Créer un compte</h1>
             <p class="authentification-introduction">Retrouvez vos résultats avec votre adresse e-mail.</p>
-            <p class="message-formulaire information" role="status">La gestion des comptes n'est pas encore activée ; ce formulaire n'enregistre pas vos identifiants.</p>
 
             {% if erreur %}<p class="message-formulaire erreur" role="alert">{{ erreur }}</p>{% endif %}
-            {% if message %}<p class="message-formulaire information" role="status">{{ message }}</p>{% endif %}
 
             <form class="formulaire-authentification" method="post" action="{{ url_for('connexion.inscription') }}">
                 <div class="champ-formulaire">

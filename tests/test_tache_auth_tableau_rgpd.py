@@ -76,17 +76,6 @@ class FonctionnalitesCompteTableauRgpdTests(unittest.TestCase):
         self.assertIn("consentement".encode(), response.data.lower())
         self.assertNotIn(b"mot-de-passe-test", response.data)
 
-    def test_soumission_compte_ne_pretend_pas_enregistrer_un_compte(self):
-        response = self.client.post("/inscription", data={
-            "email": "visiteur@example.org",
-            "mot_de_passe": "mot-de-passe-test",
-            "consentement": "oui",
-        })
-
-        self.assertEqual(response.status_code, 200)
-        self.assertIn("pas encore activ".encode(), response.data.lower())
-        self.assertNotIn(b"mot-de-passe-test", response.data)
-
     def test_tableau_affiche_la_session_et_recherche_par_commune(self):
         with patch(
             "controllers.tableau.lire_resultats_session", return_value=self.RESULTATS

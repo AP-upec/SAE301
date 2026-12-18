@@ -1,3 +1,4 @@
+from flask import Blueprint, current_app, render_template, request, session
 from flask import Blueprint, current_app, render_template, request
 from sqlalchemy.exc import SQLAlchemyError
 
@@ -69,7 +70,8 @@ def calculer_pour(choix):
     # 2. La chaîne de DATA : calcule les 5 indicateurs ET les enregistre dans Fact_Indicateur
     try:
         resultats = calculer_et_enregistrer(
-            serie, choix["culture"], choix["horizon"], MODELE, obtenir_id_session())
+            serie, choix["culture"], choix["horizon"], MODELE, obtenir_id_session(),
+            id_utilisateur=session.get("id_utilisateur"))
     except Exception:
         # base indisponible, enregistrement impossible... : le détail va dans les logs
         current_app.logger.exception("Calcul ou enregistrement impossible")

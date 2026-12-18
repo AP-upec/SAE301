@@ -9,28 +9,34 @@
             <a class="actif" href="{{ url_for('connexion.index') }}" aria-current="page">Se connecter</a>
         </nav>
         <div class="authentification-carte">
-            <h1 id="titre-connexion">Bon retour parmi nous</h1>
-            <p class="authentification-introduction">Connectez-vous pour retrouver votre compte.</p>
-            <p class="message-formulaire information" role="status">La gestion des comptes n'est pas encore activée ; ce formulaire n'enregistre pas vos identifiants.</p>
+            {% if connecte %}
+                <h1 id="titre-connexion">Vous êtes connecté(e)</h1>
+                <p class="message-formulaire information" role="status">Vos prochains résultats seront liés à votre compte.</p>
+                <form class="formulaire-authentification" method="post" action="{{ url_for('connexion.deconnexion') }}">
+                    <button class="bouton-principal" type="submit">Se déconnecter</button>
+                </form>
+            {% else %}
+                <h1 id="titre-connexion">Bon retour parmi nous</h1>
+                <p class="authentification-introduction">Connectez-vous pour retrouver votre compte.</p>
 
-            {% if erreur %}<p class="message-formulaire erreur" role="alert">{{ erreur }}</p>{% endif %}
-            {% if message %}<p class="message-formulaire information" role="status">{{ message }}</p>{% endif %}
+                {% if erreur %}<p class="message-formulaire erreur" role="alert">{{ erreur }}</p>{% endif %}
 
-            <form class="formulaire-authentification" method="post" action="{{ url_for('connexion.index') }}">
-                <div class="champ-formulaire">
-                    <label for="email">E-mail</label>
-                    <input id="email" name="email" type="email" autocomplete="email" value="{{ email }}" required>
-                </div>
-                <div class="champ-formulaire">
-                    <label for="mot_de_passe">Mot de passe</label>
-                    <input id="mot_de_passe" name="mot_de_passe" type="password" autocomplete="current-password" required>
-                </div>
-                <button class="bouton-principal" type="submit">Se connecter</button>
-            </form>
+                <form class="formulaire-authentification" method="post" action="{{ url_for('connexion.index') }}">
+                    <div class="champ-formulaire">
+                        <label for="email">E-mail</label>
+                        <input id="email" name="email" type="email" autocomplete="email" value="{{ email }}" required>
+                    </div>
+                    <div class="champ-formulaire">
+                        <label for="mot_de_passe">Mot de passe</label>
+                        <input id="mot_de_passe" name="mot_de_passe" type="password" autocomplete="current-password" required>
+                    </div>
+                    <button class="bouton-principal" type="submit">Se connecter</button>
+                </form>
 
-            <p class="authentification-lien">Pas encore de compte ?
-                <a href="{{ url_for('connexion.inscription') }}">Créer un compte</a>
-            </p>
+                <p class="authentification-lien">Pas encore de compte ?
+                    <a href="{{ url_for('connexion.inscription') }}">Créer un compte</a>
+                </p>
+            {% endif %}
         </div>
     </section>
 {% endblock %}
