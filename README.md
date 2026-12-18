@@ -123,6 +123,7 @@ Les requêtes de contrôle et de synthèse sont dans `sql/requete_etoile.sql` : 
 ```bash
 python data/test_calcul_indicateurs.py     # 54 tests du module de calcul
 python data/test_chaine.py                 # 26 tests de la chaîne calcul → enregistrement (dont la fourchette des 2 modèles)
+python data/test_courbes.py               # 21 tests des courbes d'évolution (fourchette entre les 2 modèles)
 python -m tests.test_reference_bilan       # 22 tests de la clé avec id_session, de la référence du bilan, du précalcul et des limites de l'API
 python -m tests.test_verifier_modeles      # 11 tests du script de vérification des 2 modèles
 python -m tests.test_diagnostic_cultures   # 13 tests du script de diagnostic des cultures
@@ -157,6 +158,7 @@ Pour contrôler un zip déjà fait : `python scripts/verifier_archive.py mon_arc
 |---|---|
 | `docs/CONTRAT-INTERFACE.md` | format des données échangées entre DEV et DATA, règles de calcul, erreurs |
 | `docs/LIGNE-APPEL-DATA.md` | ligne d'appel du module de calcul à utiliser dans l'application |
+| `docs/DONNEES-COURBES.md` | courbes d'évolution : appel, format de la fourchette entre les 2 modèles, précalcul à lancer |
 | `docs/PLAN-CONTINUITE.md` | que faire si un service tombe, contrôle de l'archive avant dépôt |
 | `docs/Conception_dev.pdf` | conception du pôle DEV |
 | `docs/Conception-RGPD 2.pdf` | conception RGPD : données collectées, durées, droits |
