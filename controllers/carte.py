@@ -21,6 +21,9 @@ HORIZONS = [
 # Les 2 modèles climatiques du contrat v2 (décision 11) : leur écart donne la fourchette d'incertitude
 MODELES = MODELES_RETENUS            # ("MRI_AGCM3_2_S", "CMCC_CM2_VHR4")
 
+# Noms courts affichés dans le tableau (les noms complets restent dans la source, sous les résultats)
+NOMS_COURTS_MODELES = {"MRI_AGCM3_2_S": "MRI", "CMCC_CM2_VHR4": "CMCC"}
+
 # Textes affichés pour chaque indicateur et chaque verdict
 LIBELLES_INDICATEURS = {
     "jours_gel": "Jours de gel",
@@ -131,6 +134,7 @@ def index():
             "carte.html", communes=[], cultures=[], horizons=HORIZONS, choix={},
             erreur=MESSAGE_SERVICE_INDISPONIBLE, resultats=None, modeles=MODELES, modeles_utilises=None,
             libelles_indicateurs=LIBELLES_INDICATEURS, libelles_verdicts=LIBELLES_VERDICTS,
+            noms_courts=NOMS_COURTS_MODELES,
         ), 503
 
     # 2. Les choix de l'utilisateur, lus dans l'adresse
@@ -155,5 +159,6 @@ def index():
     return render_template(
         "carte.html", communes=communes, cultures=cultures, horizons=HORIZONS,
         choix=choix, erreur=erreur, resultats=resultats, modeles=MODELES, modeles_utilises=modeles_utilises,
-        libelles_indicateurs=LIBELLES_INDICATEURS, libelles_verdicts=LIBELLES_VERDICTS,
+        libelles_indicateurs=LIBELLES_INDICATEURS, libelles_verdicts=LIBELLES_VERDICTS, 
+        noms_courts=NOMS_COURTS_MODELES,
     ), code_http

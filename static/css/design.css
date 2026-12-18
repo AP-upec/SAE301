@@ -189,7 +189,7 @@ h1, h2, h3 { color: var(--vert-fonce); line-height: 1.2; }
 /* ----- Page Carte : panneaux clairs arrondis ----- */
 .carte-mise-en-page {
     display: grid;
-    grid-template-columns: 1fr 2fr;    /* choix à gauche, résultats à droite */
+    grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);    /* choix à gauche, résultats à droite */
     gap: 2rem;
     align-items: start;
     padding: 2rem;
@@ -282,7 +282,7 @@ h1, h2, h3 { color: var(--vert-fonce); line-height: 1.2; }
     .entete { padding: 1rem; justify-content: center; }
     .logo img { height: 40px; }
     .menu { gap: 0.5rem 1.2rem; padding: 0.5rem 1.2rem; }
-    .carte-mise-en-page { grid-template-columns: 1fr; padding: 1rem; }
+    .carte-mise-en-page { grid-template-columns: minmax(0, 1fr); padding: 1rem; }
     .pied { justify-content: center; text-align: center; }
 }
 
@@ -368,6 +368,19 @@ h1, h2, h3 { color: var(--vert-fonce); line-height: 1.2; }
     margin-top: 0.2rem;
     font-size: 0.8rem;
     color: #555555;
+}
+
+/* ----- Téléphone : résultats de la carte plus compacts ----- */
+@media (max-width: 700px) {
+    .carte-mise-en-page { padding: 0.8rem; gap: 1rem; }
+    .selection, .resultat { padding: 1.2rem 1rem; }
+    .tableau-indicateurs { font-size: 0.9rem; table-layout: fixed; }
+    .tableau-indicateurs th,
+    .tableau-indicateurs td { padding: 0.45rem 0.4rem; hyphens: auto; }
+    .tableau-indicateurs th:nth-child(1) { width: 34%; }
+    .tableau-indicateurs th:nth-child(2) { width: 38%; }
+    .detail-modeles { hyphens: manual; }
+    .pastille { padding: 0.15rem 0.5rem; font-size: 0.8rem; }
 }
 
 /* ----- Formulaires de compte ----- */

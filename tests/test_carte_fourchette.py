@@ -79,8 +79,8 @@ class TestCarteFourchette(unittest.TestCase):
         self.assertEqual(code, 200)
         self.assertEqual(sorted(self.appels), sorted([MRI, CMCC]))       # un appel par modèle
         self.assertIn("de -320.0 à -250.0", texte)                         # la fourchette
-        self.assertIn(MRI + " : -250.0", texte)                            # le détail par modèle
-        self.assertIn(CMCC + " : -320.0", texte)
+        self.assertIn("MRI : -250.0", texte)                               # le détail par modèle
+        self.assertIn("CMCC : -320.0", texte)
 
     def test_desaccord_des_modeles_et_verdict_justifie(self):
         code, texte = self.page()

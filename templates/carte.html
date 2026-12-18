@@ -74,11 +74,11 @@
                 </p>
 
                 <table class="tableau-indicateurs">
-                    <caption>Détail des indicateurs</caption>
+                    <caption>Détail des indicateurs (fourchette entre les 2 modèles)</caption>
                     <thead>
                         <tr>
                             <th scope="col">Indicateur</th>
-                            <th scope="col">Valeur moyenne par an (fourchette des modèles)</th>
+                            <th scope="col">Valeur par an</th>
                             <th scope="col">Verdict</th>
                         </tr>
                     </thead>
@@ -94,7 +94,7 @@
                                     {% endif %}
                                     {% if r.par_modele | length > 1 %}
                                         <span class="detail-modeles">
-                                            {% for modele, rm in r.par_modele.items() %}{{ modele }} : {{ "%.1f" | format(rm.valeur) }}{% if not loop.last %} · {% endif %}{% endfor %}
+                                            {% for modele, rm in r.par_modele.items() %}{{ noms_courts.get(modele, modele) }} : {{ "%.1f" | format(rm.valeur) }}{% if not loop.last %} · {% endif %}{% endfor %}
                                         </span>
                                     {% endif %}
                                 </td>
@@ -116,7 +116,7 @@
                 <p>Choisissez une commune, une culture et un horizon.</p>
             {% endif %}
 
-            <p class="source">Source des données : Open-Meteo (modèles {{ modeles | join(" et ") }}). Une projection n'est pas une prédiction : l'écart entre les deux modèles montre l'incertitude.</p>
+            <p class="source">Source des données : Open-Meteo (modèles {% for m in modeles %}{{ m }} ({{ noms_courts.get(m, m) }}){% if not loop.last %} et {% endif %}{% endfor %}). Une projection n'est pas une prédiction : l'écart entre les deux modèles montre l'incertitude.</p>
         </section>
 
     </div>
