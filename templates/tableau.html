@@ -3,6 +3,81 @@
 {% block titre %}Tableau{% endblock %}
 
 {% block contenu %}
-    <h1>Tableau des résultats</h1>
-    <p>Page en construction.</p>
+    <section class="page-tableau" aria-labelledby="titre-tableau">
+        <div class="entete-tableau">
+            <div>
+                <p class="surtitre">Vos calculs</p>
+                <h1 id="titre-tableau">Tableau</h1>
+            </div>
+            <a class="bouton-principal lien-export" href="{{ url_for('tableau.export_csv', q=recherche or none) }}">
+                Exporter en CSV
+            </a>
+        </div>
+
+        {% if erreur %}
+            <p class="message-formulaire erreur" role="alert">{{ erreur }}</p>
+        {% else %}
+            <form class="form-recherche-tableau" method="get" action="{{ url_for('tableau.index') }}">
+                <div class="champ-formulaire recherche-tableau">
+                    <label for="q">Rechercher</label>
+                    <input id="q" name="q" type="search" value="{{ recherche }}" placeholder="Commune, culture, indicateur…">
+                </div>
+                <button class="bouton-principal" type="submit">Rechercher</button>
+                <a class="bouton-secondaire" href="{{ url_for('tableau.index') }}">Effacer</a>
+            </form>
+
+            <p class="compteur-resultats" aria-live="polite">
+                {{ nombre_total }} résultat(s) affiché(s) sur {{ nombre_resultats }} pour cette session.
+            </p>
+
+            {% if lignes %}
+                <div class="tableau-defilement">
+                    <table class="tableau-donnees">
+                        <caption>Indicateurs calculés pendant votre session</caption>
+                        <thead>
+                            <tr>
+                                <th scope="col">Horizon</th>
+                                <th scope="col">Commune</th>
+                                <th scope="col">Culture</th>
+                                <th scope="col">Modèle climatique</th>
+                                <th scope="col">Indicateur</th>
+                                <th scope="col">Valeur</th>
+                                <th scope="col">Verdict</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for ligne in lignes %}
+                                <tr>
+                                    <td>{{ libelles_horizons.get(ligne.horizon, ligne.horizon) }}</td>
+                                    <td>{{ ligne.nom_commune }}</td>
+                                    <td>{{ ligne.nom_culture }}</td>
+                                    <td>{{ ligne.nom_modele }}</td>
+                                    <td>{{ libelles_indicateurs.get(ligne.indicateur, ligne.indicateur) }}</td>
+                                    <td>{% if ligne.valeur is not none %}{{ ligne.valeur }}{% endif %} {{ ligne.unite or "" }}</td>
+                                    <td><span class="badge-verdict verdict-{{ ligne.verdict or 'aucun' }}">
+                                        {{ libelles_verdicts.get(ligne.verdict, "Non évalué") }}</span></td>
+                                </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+
+                {% if nombre_pages > 1 %}
+                    <nav class="pagination-tableau" aria-label="Pagination des résultats">
+                        {% if page > 1 %}
+                            <a class="bouton-secondaire" href="{{ url_for('tableau.index', q=recherche or none, page=page - 1) }}">Précédent</a>
+                        {% endif %}
+                        <span>Page {{ page }} sur {{ nombre_pages }}</span>
+                        {% if page < nombre_pages %}
+                            <a class="bouton-secondaire" href="{{ url_for('tableau.index', q=recherche or none, page=page + 1) }}">Suivant</a>
+                        {% endif %}
+                    </nav>
+                {% endif %}
+            {% elif nombre_resultats %}
+                <p class="etat-vide">Aucun résultat ne correspond à cette recherche.</p>
+            {% else %}
+                <p class="etat-vide">Aucun calcul n'a encore été enregistré pour cette session.</p>
+            {% endif %}
+        {% endif %}
+    </section>
 {% endblock %}

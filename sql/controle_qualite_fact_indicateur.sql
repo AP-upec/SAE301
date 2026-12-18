@@ -1,7 +1,7 @@
 -- Contrôles qualité en lecture seule de Fact_Indicateur
--- Gel : 0 jour = viable, jusqu'à 3 jours = à risque, au-delà = non viable.
+-- Gel (décision 15 du contrat) : moins de 1 jour par an = viable, de 1 à 3 jours = à risque, au-delà = non viable.
 -- Stress thermique : jusqu'à 5 jours = viable, jusqu'à 15 jours = à risque, au-delà = non viable.
--- La fenêtre de calcul du 1er avril au 31 octobre contient au maximum 214 jours.
+-- La fenêtre de calcul du 1er avril au 31 octobre contient au maximum 214 jours (le gel de l'olivier, de novembre à mars, et la chaleur du blé, de mai à juillet, en comptent moins).
 
 SELECT
     indicateur,
@@ -47,8 +47,8 @@ SELECT id_fait, valeur, verdict
 FROM Fact_Indicateur
 WHERE indicateur = 'jours_gel'
   AND (
-       (valeur = 0 AND verdict <> 'viable')
-    OR (valeur > 0 AND valeur <= 3 AND verdict <> 'a_risque')
+       (valeur < 1 AND verdict <> 'viable')
+    OR (valeur >= 1 AND valeur <= 3 AND verdict <> 'a_risque')
     OR (valeur > 3 AND verdict <> 'non_viable')
   )
 ORDER BY id_fait;

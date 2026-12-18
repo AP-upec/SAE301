@@ -1,7 +1,9 @@
-from flask import Blueprint, current_app, render_template, request
+from concurrent.futures import ThreadPoolExecutor
+
+from flask import Blueprint, current_app, render_template, request, session
 from sqlalchemy.exc import SQLAlchemyError
 
-from data.chaine import calculer_et_enregistrer
+from data.chaine import MODELES_RETENUS, calculer_et_enregistrer, calculer_fourchette
 from models.client_api import ClientAPIErreur, obtenir_serie
 from models.identite import obtenir_id_session
 from models.referentiels import lister_communes, lister_cultures
@@ -16,8 +18,8 @@ HORIZONS = [
     ("2050", "2050 (2041-2050)"),
 ]
 
-# Modèle climatique utilisé pour le MVP (recommandé par le sujet : le plus complet)
-MODELE = "MRI_AGCM3_2_S"
+# Les 2 modèles climatiques du contrat v2 (décision 11) : leur écart donne la fourchette d'incertitude
+MODELES = MODELES_RETENUS            # ("MRI_AGCM3_2_S", "CMCC_CM2_VHR4")
 
 # Textes affichés pour chaque indicateur et chaque verdict
 LIBELLES_INDICATEURS = {
@@ -35,6 +37,7 @@ MESSAGES_ERREURS_DATA = {
     "COMMUNE_INCONNUE": "La commune choisie n'est pas disponible.",
     "SERIE_VIDE": "Données climatiques indisponibles pour cette sélection.",
     "DONNEES_INSUFFISANTES": "Attention : trop de données climatiques manquantes pour un calcul fiable.",
+    "SERIE_INVALIDE": "Les données climatiques reçues sont incohérentes.",
 }
 MESSAGE_ERREUR_INTERNE = "Une erreur interne est survenue. Veuillez réessayer plus tard."
 MESSAGE_SERVICE_INDISPONIBLE = "Le service est momentanément indisponible. Veuillez réessayer plus tard."
@@ -56,32 +59,64 @@ def verifier_choix(choix, communes, cultures):
     return None
 
 
-def calculer_pour(choix):
-    """Parcours complet : série Open-Meteo -> chaîne DATA (calcul + enregistrement).
-    Renvoie (liste_de_resultats, None) ou (None, message_d_erreur)."""
-    # 1. La série climatique (client API + cache)
-    try:
-        serie = obtenir_serie(choix["code_insee"], MODELE, choix["horizon"])
-    except ClientAPIErreur as erreur:
-        current_app.logger.warning("Client API : %s", erreur)
-        return None, erreur.message          # DATA n'est PAS appelé (contrat, partie D)
+def obtenir_series(code_insee, horizon):
+    """Demande la série des 2 modèles EN MÊME TEMPS (2 appels en parallèle : l'attente ne double pas).
+    Renvoie ({modele: serie} pour les modèles qui ont répondu, [erreurs des autres])."""
+    with ThreadPoolExecutor(max_workers=len(MODELES)) as executeur:
+        en_cours = {modele: executeur.submit(obtenir_serie, code_insee, modele, horizon) for modele in MODELES}
+    series, erreurs = {}, []
+    for modele, tache in en_cours.items():
+        try:
+            series[modele] = tache.result()
+        except ClientAPIErreur as erreur:
+            current_app.logger.warning("Client API (%s) : %s", modele, erreur)
+            erreurs.append(erreur)
+    return series, erreurs
 
-    # 2. La chaîne de DATA : calcule les 5 indicateurs ET les enregistre dans Fact_Indicateur
+
+def depuis_un_modele(resultats, modele):
+    """Met les résultats d'UN seul modèle au même format que la fourchette (min = max)."""
+    return {
+        indicateur: r if "erreur" in r else {
+            "indicateur": indicateur, "unite": r["unite"], "min": r["valeur"], "max": r["valeur"],
+            "verdict": r["verdict"], "accord": None, "facteur_limitant": r.get("facteur_limitant"),
+            "par_modele": {modele: r}}
+        for indicateur, r in resultats.items()
+    }
+
+
+def calculer_pour(choix):
+    """Parcours complet : séries Open-Meteo des 2 modèles -> chaîne DATA (calcul + enregistrement).
+    Renvoie (resultats, modeles_utilises, None) ou (None, None, message_d_erreur)."""
+    # 1. Les 2 séries climatiques (client API + cache)
+    series, erreurs_api = obtenir_series(choix["code_insee"], choix["horizon"])
+    if not series:
+        return None, None, erreurs_api[0].message      # aucun modèle : DATA n'est PAS appelé (partie D)
+
+    # 2. La chaîne de DATA : calcule les indicateurs ET les enregistre dans Fact_Indicateur
+    identite = {"id_session": obtenir_id_session(), "id_utilisateur": session.get("id_utilisateur")}
     try:
-        resultats = calculer_et_enregistrer(
-            serie, choix["culture"], choix["horizon"], MODELE, obtenir_id_session())
+        if len(series) == len(MODELES):
+            resultats = calculer_fourchette(series, choix["culture"], choix["horizon"], **identite)
+        else:
+            # Un seul modèle a répondu : on affiche quand même son résultat (décision 14 du contrat)
+            modele, serie = next(iter(series.items()))
+            resultats = depuis_un_modele(calculer_et_enregistrer(
+                serie, choix["culture"], choix["horizon"], modele, **identite), modele)
     except Exception:
         # base indisponible, enregistrement impossible... : le détail va dans les logs
         current_app.logger.exception("Calcul ou enregistrement impossible")
-        return None, MESSAGE_SERVICE_INDISPONIBLE
+        return None, None, MESSAGE_SERVICE_INDISPONIBLE
 
     # 3. Un résultat peut être un objet d'erreur (partie D du contrat)
+    if "erreur" in resultats:                            # erreur qui concerne tout le calcul
+        resultats = {"tout": resultats}
     erreurs = [r for r in resultats.values() if "erreur" in r]
     if erreurs:
         current_app.logger.error("Erreur DATA : %s", erreurs[0])
-        return None, MESSAGES_ERREURS_DATA.get(erreurs[0]["erreur"], MESSAGE_ERREUR_INTERNE)
+        return None, None, MESSAGES_ERREURS_DATA.get(erreurs[0]["erreur"], MESSAGE_ERREUR_INTERNE)
 
-    return list(resultats.values()), None
+    return resultats, list(series), None
 
 
 @bp_carte.route("/carte")
@@ -94,7 +129,7 @@ def index():
         current_app.logger.exception("Lecture des référentiels impossible")
         return render_template(
             "carte.html", communes=[], cultures=[], horizons=HORIZONS, choix={},
-            erreur=MESSAGE_SERVICE_INDISPONIBLE, resultats=None, modele=MODELE,
+            erreur=MESSAGE_SERVICE_INDISPONIBLE, resultats=None, modeles=MODELES, modeles_utilises=None,
             libelles_indicateurs=LIBELLES_INDICATEURS, libelles_verdicts=LIBELLES_VERDICTS,
         ), 503
 
@@ -108,16 +143,17 @@ def index():
     # 3. Si le formulaire a été envoyé : vérification, puis calcul
     erreur = None
     resultats = None
+    modeles_utilises = None
     code_http = 200
     if any(choix.values()):
         erreur = verifier_choix(choix, communes, cultures)
         if erreur is not None:
             code_http = 400                     # demande invalide
         else:
-            resultats, erreur = calculer_pour(choix)
+            resultats, modeles_utilises, erreur = calculer_pour(choix)
 
     return render_template(
         "carte.html", communes=communes, cultures=cultures, horizons=HORIZONS,
-        choix=choix, erreur=erreur, resultats=resultats, modele=MODELE,
+        choix=choix, erreur=erreur, resultats=resultats, modeles=MODELES, modeles_utilises=modeles_utilises,
         libelles_indicateurs=LIBELLES_INDICATEURS, libelles_verdicts=LIBELLES_VERDICTS,
     ), code_http

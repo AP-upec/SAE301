@@ -1,0 +1,56 @@
+{% extends "base.html" %}
+
+{% block titre %}Politique de confidentialité{% endblock %}
+
+{% block contenu %}
+    <article class="page-legale" aria-labelledby="titre-confidentialite">
+        <p class="surtitre">Climature · Vie privée</p>
+        <h1 id="titre-confidentialite">Politique de confidentialité</h1>
+        <p>Chez Climature, la protection de votre vie privée est une priorité. Notre application est conçue pour collecter le strict minimum de données nécessaires à son fonctionnement. Cette page explique quelles informations nous conservons, pour quelle durée et comment vous pouvez exercer vos droits.</p>
+
+        <h2>1. Responsable du site</h2>
+        <p>Climature est une application web réalisée par Hakim HAMILCARO, Amir KOUYATE, Jade RAKOTOHARISOA, Sabrinah RATOVONOMENJANAHARY et Arthy SETTOURAMAN, étudiants en 2<sup>e</sup> année du BUT Informatique de l'IUT Créteil-Vitry (UPEC), dans le cadre d'un projet pédagogique. Elle montre comment le climat d'une commune pourrait évoluer d'ici 2050 et quelles cultures y resteraient viables.</p>
+
+        <h2>2. Données collectées</h2>
+        <p>Quand vous utilisez Climature, nous conservons un identifiant de session aléatoire de 32 caractères, sans information personnelle, dans le cookie de votre navigateur. Vos choix (commune, culture, horizon) et les résultats calculés sont associés à cet identifiant.</p>
+        <p>Si vous créez un compte, nous conservons votre adresse e-mail et votre mot de passe, et rien d'autre. Le mot de passe est conservé sous une forme hachée qui ne permet pas de le lire. Sans compte, aucune adresse e-mail ni aucun mot de passe ne sont demandés.</p>
+        <p>Nous ne collectons pas votre nom, votre adresse postale, votre numéro de téléphone, votre date de naissance ni votre position géographique. Les données climatiques et les informations sur les communes viennent de sources publiques. Quand vous choisissez une commune, notre serveur interroge Open-Meteo avec les coordonnées de cette commune, jamais avec vos données personnelles. Comme tout hébergeur web, AlwaysData peut enregistrer des journaux techniques de connexion, dont l'adresse IP.</p>
+
+        <h2>3. Utilisation des données</h2>
+        <ul>
+            <li>Faire fonctionner le site : afficher vos résultats et les relier à votre navigateur grâce à l'identifiant de session.</li>
+            <li>Gérer votre compte, si vous en créez un : permettre la connexion avec votre e-mail et votre mot de passe. Votre e-mail n'est pas utilisé à d'autres fins.</li>
+        </ul>
+        <p>Nous n'utilisons vos données ni pour la publicité ni pour vous suivre.</p>
+
+        <h2>4. Durée de conservation</h2>
+        <ul>
+            <li>Cookie de session : 30 jours. Passé ce délai, un nouvel identifiant est créé à votre prochaine visite.</li>
+            <li>Résultats enregistrés : pendant la durée du projet pédagogique, puis ils seront supprimés à sa clôture. Aucune suppression automatique n'est programmée pour le moment.</li>
+            <li>Compte (e-mail et mot de passe) : tant que le compte existe. Si vous demandez sa suppression, le compte et les résultats qui lui sont rattachés sont effacés.</li>
+        </ul>
+
+        <h2>5. Partage des données</h2>
+        <p>Vos données ne sont partagées avec personne en dehors de l'équipe du projet. Nous ne les vendons pas et ne les transmettons pas à des tiers. Elles sont hébergées chez AlwaysData.</p>
+
+        <h2>6. Cookies</h2>
+        <p>Climature utilise un seul cookie : le cookie de session, nécessaire pour relier vos résultats à votre navigateur. Il dure 30 jours ; les scripts de la page ne peuvent pas le lire. Nous n'utilisons pas de cookie publicitaire ni d'outil de statistiques de suivi et les pages ne chargent aucun service extérieur (police, carte ou statistiques).</p>
+
+        <h2>7. Sécurité des données</h2>
+        <ul>
+            <li>L'accès à la base de données est limité à l'équipe ; ses identifiants restent secrets et ne sont pas écrits dans le code ou le dépôt.</li>
+            <li>Le mot de passe d'un compte est protégé sous une forme hachée, jamais conservé en clair.</li>
+            <li>Les échanges avec le site sont chiffrés en HTTPS.</li>
+            <li>Le site vérifie les choix et les informations saisies pour limiter les attaques.</li>
+        </ul>
+
+        <h2>8. Vos droits</h2>
+        <p>Vous pouvez demander à savoir quelles données nous détenons à votre sujet et en recevoir une copie, corriger vos informations (par exemple votre e-mail), demander l'effacement de vos données, vous opposer à leur utilisation ou demander qu'elle soit limitée.</p>
+        <p>Vous pouvez aussi supprimer le cookie de session dans les réglages de votre navigateur. Un nouvel identifiant vous sera alors attribué et vos anciens résultats ne seront plus rattachés à vous.</p>
+        <p>Pour exercer vos droits, écrivez à <a href="mailto:climat-ture@gmail.com">climat-ture@gmail.com</a>. Nous vous répondrons dans un délai d'un mois.</p>
+
+        <h2>9. Réclamation auprès de la CNIL</h2>
+        <p>Si vous estimez que vos droits ne sont pas respectés, vous pouvez saisir la <a href="https://www.cnil.fr/">CNIL (Commission nationale de l'informatique et des libertés)</a>.</p>
+        <p class="note-legale">Ce document est une conception d'étudiants réalisée dans un cadre pédagogique ; ce n'est pas un avis juridique.</p>
+    </article>
+{% endblock %}
