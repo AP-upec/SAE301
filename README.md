@@ -87,6 +87,8 @@ python data/test_chaine.py                 # 11 tests de la chaîne calcul → e
 python -m unittest tests.test_identite     # tests de l'identifiant de session
 python -m unittest tests.test_erreurs      # tests des pages d'erreur 404 et 500
 python -m tests.test_cache                 # tests du cache
+python -m unittest tests.test_comptes_site  # tests de l'inscription, de la connexion et de la déconnexion
+python -m unittest tests.test_tache_auth_tableau_rgpd  # tests du tableau, de l'export CSV et des pages RGPD
 python -m tests.test_client_api            # tests du client API
 python data/test_seuils_base.py            # 6 tests sur la vraie base (nécessite le .env)
 python data/preuve_mutation.py             # preuve que les tests détectent une règle cassée
