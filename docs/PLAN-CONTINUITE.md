@@ -39,13 +39,13 @@ Les étapes 3 et 4 s'appellent par une seule ligne : voir `docs/LIGNE-APPEL-DATA
 | Le déploiement échoue ou l'adresse ne répond plus | l'adresse publique ne s'ouvre pas, depuis une autre machine | Démontrer en local (`flask run`) avec le même `.env`. Garder des captures d'écran et une courte vidéo du chemin complet faites **avant** 19 h. |
 | Une modification de dernière minute casse l'application | un test de la chaîne échoue : `python data/test_chaine.py` | Gel du code à 19 h : après, seulement des corrections de bug bloquant, à deux personnes. Revenir au dernier commit qui marche plutôt que de réparer en urgence. |
 | Une personne est absente (cas du 01/12) | la tâche n'avance pas | Proposition de remplacement, à valider : membre 1 ↔ membre 2 pour la base et le calcul, membre 3 repris par celui ou celle qui est joignable, avec DEV pour le test en ligne. |
-| Un mot de passe apparaît dans Git | le script `scripts/verifier_archive.py` le signale | Changer tout de suite le mot de passe dans AlwaysData, mettre à jour le `.env` du serveur, puis supprimer la ligne du dépôt. |
+| Un mot de passe apparaît dans Git ou dans l'archive déposée | le script `scripts/verifier_archive.py` le signale (dépôt, ou zip avec `--fabriquer` / un nom de fichier `.zip`) | Changer tout de suite le mot de passe dans AlwaysData, mettre à jour le `.env` du serveur et celui de chaque membre, redémarrer le site, puis supprimer la ligne du dépôt. Une archive se fabrique avec `python scripts/verifier_archive.py --fabriquer ../archive.zip`, jamais à la main (voir le README). |
 
 ## Avant de dire « c'est prêt »
 
 1. `python data/test_calcul_indicateurs.py`, `python data/test_chaine.py` et `python data/test_seuils_base.py` finissent avec le code 0.
 2. Test de bout en bout **en ligne, depuis une autre machine** que celles de l'équipe : choisir Reims / vigne / 2050, lire la valeur de `jours_gel` et la comparer à une valeur recalculée à part, avec un petit script qui n'utilise pas le module de calcul, sur la série gardée dans le dossier `cache/`.
-3. `python scripts/verifier_archive.py` ne signale rien.
+3. L'archive à déposer est fabriquée par `python scripts/verifier_archive.py --fabriquer ../archive.zip` et le script ne signale rien (il contrôle le zip lui-même, pas seulement le dépôt).
 4. Le tag `jalon-3` est posé sur le commit qui a passé les trois points précédents, pas avant.
 
 ## Ce qu'on ne sait pas encore

@@ -2,6 +2,7 @@
 -- USE climat_cultures;
 
 SET FOREIGN_KEY_CHECKS = 0;
+DROP TABLE IF EXISTS Ref_Bilan_Hydrique;
 DROP TABLE IF EXISTS Fact_Indicateur;
 DROP TABLE IF EXISTS Dim_Culture;
 DROP TABLE IF EXISTS Dim_Commune;
@@ -44,7 +45,7 @@ CREATE TABLE Dim_Temps (
 
 CREATE TABLE Fact_Indicateur (
     id_fait          INT PRIMARY KEY AUTO_INCREMENT,
-    id_session       VARCHAR(32),
+    id_session       VARCHAR(32) NOT NULL,
     id_utilisateur   VARCHAR(50),
     code_insee       VARCHAR(5) NOT NULL,
     id_culture       INT NOT NULL,
@@ -59,7 +60,11 @@ CREATE TABLE Fact_Indicateur (
     date_calcul      DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
 
     INDEX idx_fact_session (id_session),
+    INDEX idx_fact_commune (code_insee),
+    -- Une ligne par session et par combinaison métier : deux visiteurs ne s'écrasent plus
+    -- (décision d'équipe du 10/12/2026) et l'effacement d'une session ne touche que ses lignes.
     UNIQUE KEY uq_fact_metier (
+        id_session,
         code_insee,
         id_culture,
         id_modele,
@@ -75,6 +80,24 @@ CREATE TABLE Fact_Indicateur (
         REFERENCES Dim_Modele(id_modele),
     CONSTRAINT fk_fact_temps FOREIGN KEY (id_temps)
         REFERENCES Dim_Temps(id_temps)
+);
+
+-- Bilan hydrique de référence (1991-2020) : une ligne par commune et par modèle, précalculée par
+-- python -m scripts.precalculer_references. Le verdict du bilan hydrique compare l'horizon choisi
+-- à cette référence, en écarts-types (ecart_type_mm = variation du bilan d'une année à l'autre).
+CREATE TABLE Ref_Bilan_Hydrique (
+    code_insee     VARCHAR(5) NOT NULL,
+    id_modele      INT NOT NULL,
+    bilan_moyen_mm DOUBLE NOT NULL,
+    ecart_type_mm  DOUBLE NOT NULL,
+    nb_annees      INT NOT NULL,
+    date_calcul    DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+
+    PRIMARY KEY (code_insee, id_modele),
+    CONSTRAINT fk_ref_commune FOREIGN KEY (code_insee)
+        REFERENCES Dim_Commune(code_insee),
+    CONSTRAINT fk_ref_modele FOREIGN KEY (id_modele)
+        REFERENCES Dim_Modele(id_modele)
 );
 
 -- =========================================================================

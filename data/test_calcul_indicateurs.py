@@ -12,6 +12,7 @@ Règles de ce fichier :
     (jeu de test fixe, indépendant de la base). Les tests avec la vraie base sont dans test_seuils_base.py.
 """
 import sys
+from datetime import date, timedelta
 
 import calcul_indicateurs as calc
 from calcul_indicateurs import calculer_indicateur
@@ -32,6 +33,9 @@ class DimsTest:
     }
     COMMUNES = {"51454": {"latitude": 49.2583}}          # Reims
     MODELES = {"MRI_AGCM3_2_S", "CMCC_CM2_VHR4"}
+    # Bilan hydrique de référence 1991-2020 (table Ref_Bilan_Hydrique) : Reims, modèle MRI_AGCM3_2_S,
+    # bilan moyen -300 mm, écart-type 40 mm. Seuils du verdict : 0,75 x 40 = 30 mm ; 1,5 x 40 = 60 mm.
+    REFERENCES_BILAN = {("51454", "MRI_AGCM3_2_S"): {"bilan_moyen_mm": -300.0, "ecart_type_mm": 40.0}}
 
     def lire_culture(self, code):
         return self.CULTURES.get(code)
@@ -41,6 +45,17 @@ class DimsTest:
 
     def modele_existe(self, nom):
         return nom in self.MODELES
+
+    def lire_reference_bilan(self, code_insee, nom_modele):
+        return self.REFERENCES_BILAN.get((code_insee, nom_modele))
+
+
+def dims_avec_reference(bilan_moyen_mm, ecart_type_mm):
+    """Dimensions de test dont la référence du bilan hydrique de Reims est choisie par le test."""
+    dims = DimsTest()
+    dims.REFERENCES_BILAN = {("51454", "MRI_AGCM3_2_S"):
+                             {"bilan_moyen_mm": bilan_moyen_mm, "ecart_type_mm": ecart_type_mm}}
+    return dims
 
 
 DIMS = DimsTest()
@@ -55,8 +70,8 @@ def jour(date, t_min=10.0, t_max=20.0, precip=0.0, code_insee="51454"):
             "t_moy": t_moy, "precip": precip}
 
 
-def appeler(serie, culture, indicateur, horizon="2050", identite=IDENTITE, modele=MODELE):
-    return calculer_indicateur(serie, culture, indicateur, horizon, modele, identite, DIMS)
+def appeler(serie, culture, indicateur, horizon="2050", identite=IDENTITE, modele=MODELE, dims=None):
+    return calculer_indicateur(serie, culture, indicateur, horizon, modele, identite, dims or DIMS)
 
 
 def verifier(resultat, **attendu):
@@ -166,17 +181,25 @@ def test_bilan_hydrique_un_jour_sans_pluie():
     # vigne, Reims (49.2583 °N), 21 juin 2050 (jour 172), t_min 12, t_max 25, précip 0
     # Tmoy = 18.5 ; sqrt(25 - 12) = 3.6056 ; Ra = 41.8 MJ/m²/j x 0.408 = 17.06 mm/j
     # ET0 = 0.0023 x (18.5 + 17.8) x 3.6056 x 17.06 = 5.13 mm   ->   bilan = 0 - 5.13 = -5.13
-    # déficit 5.13 mm, soit 1.3 % du besoin (400 mm) : <= 50 %  ->  a_risque
+    # Verdict : référence de Reims = -300 mm (écart-type 40 mm). -5.13 est bien MEILLEUR que la référence :
+    # aucune aggravation (-300 - (-5.13) = -294.87 mm, négatif)  ->  viable
     r = appeler([jour("2050-06-21", t_min=12.0, t_max=25.0, precip=0.0)], "vigne", "bilan_hydrique")
-    verifier(r, nb_annees=1, nb_jours_ignores=0, verdict="a_risque", unite="mm")
+    verifier(r, nb_annees=1, nb_jours_ignores=0, verdict="viable", unite="mm")
     assert abs(r["valeur"] - (-5.13)) <= 0.05, f"bilan attendu -5.13 (+/- 0.05), obtenu {r['valeur']}"
 
 
 def test_bilan_hydrique_avec_pluie():
-    # même jour, mais 20 mm de pluie : 20 - 5.13 = +14.87 mm  ->  bilan >= 0  ->  viable
+    # même jour, mais 20 mm de pluie : 20 - 5.13 = +14.87 mm, encore moins sec que la référence  ->  viable
     r = appeler([jour("2050-06-21", t_min=12.0, t_max=25.0, precip=20.0)], "vigne", "bilan_hydrique")
     verifier(r, verdict="viable")
     assert abs(r["valeur"] - 14.87) <= 0.05, f"bilan attendu 14.87 (+/- 0.05), obtenu {r['valeur']}"
+
+
+def test_bilan_hydrique_nul_sans_pluie_et_sans_evapotranspiration():
+    # t_min = t_max = 15 °C : aucun écart de température, donc ET0 = 0 (formule de Hargreaves) ; précip 0
+    # bilan = 0 - 0 = 0 mm exactement ; plus humide que la référence de Reims (-300 mm)  ->  viable
+    r = appeler([jour("2050-06-21", t_min=15.0, t_max=15.0, precip=0.0)], "vigne", "bilan_hydrique")
+    verifier(r, nb_annees=1, nb_jours_ignores=0, verdict="viable", unite="mm", valeur=0.0)
 
 
 def test_rayonnement_extraterrestre_valeur_publiee_fao56():
@@ -191,16 +214,50 @@ def test_viabilite_prend_le_pire_verdict():
     #   jours_gel        : 1 jour (-5 < -2)                        -> 1.0 -> a_risque
     #   gdd              : J1 (-5+12)/2-10 = -6.5 -> 0 ; J2 (15+37)/2-10 = 16   -> 16 / 1300 < 0.9 -> non_viable
     #   stress_thermique : J2 37 > 35 -> 1 jour                    -> viable
-    #   bilan_hydrique   : petit déficit (environ -8 mm sur 400)    -> a_risque
+    #   bilan_hydrique   : petit déficit (environ -8 mm), très au-dessus de la référence de Reims (-300 mm) -> viable
     # pire verdict = non_viable ; valeur et unité null ; jours ignorés : max des quatre = 0
     serie = [jour("2050-04-10", t_min=-5.0, t_max=12.0, precip=2.0),
              jour("2050-07-10", t_min=15.0, t_max=37.0, precip=0.0)]
     verifier(appeler(serie, "vigne", "viabilite"),
-             indicateur="viabilite", verdict="non_viable", valeur=None, unite=None, nb_jours_ignores=0)
+             indicateur="viabilite", verdict="non_viable", valeur=None, unite=None, nb_jours_ignores=0,
+             facteur_limitant=["gdd"])
     verifier(appeler(serie, "vigne", "jours_gel"), valeur=1.0, verdict="a_risque")
     verifier(appeler(serie, "vigne", "gdd"), valeur=16.0, verdict="non_viable")
     verifier(appeler(serie, "vigne", "stress_thermique"), valeur=1.0, verdict="viable")
-    assert appeler(serie, "vigne", "bilan_hydrique")["verdict"] == "a_risque"
+    assert appeler(serie, "vigne", "bilan_hydrique")["verdict"] == "viable"
+
+
+def test_facteur_limitant_plusieurs_responsables_dans_l_ordre_des_indicateurs():
+    # vigne, 2050. 4 jours d'avril à -3.0 (gel) puis 90 jours (1er juin -> 29 août) à t_min 20 / t_max 30, sans pluie.
+    #   jours_gel        : 4 jours de gel -> 4.0 > 3                      -> non_viable
+    #   gdd              : 90 x ((20+30)/2 - 10) = 90 x 15 = 1350 >= 1300  -> viable (les jours d'avril donnent 0)
+    #   stress_thermique : t_max 30 jamais > 35                            -> viable
+    #   bilan_hydrique   : environ -449 mm contre une référence de -300 mm (σ 40) : aggravation > 1,5 σ -> non_viable
+    # Les deux responsables sont jours_gel puis bilan_hydrique, DANS CET ORDRE ; viable et sans responsable : gdd, stress.
+    serie = [jour(f"2050-04-{j:02d}", t_min=-3.0, t_max=5.0) for j in (10, 11, 12, 13)]
+    jour_1 = date(2050, 6, 1)
+    serie += [jour((jour_1 + timedelta(days=n)).isoformat(), t_min=20.0, t_max=30.0, precip=0.0) for n in range(90)]
+    dims = dims_avec_reference(-300.0, 40.0)
+    assert appeler(serie, "vigne", "jours_gel", dims=dims)["verdict"] == "non_viable"
+    verifier(appeler(serie, "vigne", "gdd", dims=dims), valeur=1350.0, verdict="viable")
+    assert appeler(serie, "vigne", "stress_thermique", dims=dims)["verdict"] == "viable"
+    assert appeler(serie, "vigne", "bilan_hydrique", dims=dims)["verdict"] == "non_viable"
+    verifier(appeler(serie, "vigne", "viabilite", dims=dims), verdict="non_viable",
+             facteur_limitant=["jours_gel", "bilan_hydrique"])
+
+
+def test_facteur_limitant_null_quand_tout_est_viable():
+    # olivier (pas de maturité : le verdict gdd est null et la viabilité l'ignore). Un jour doux, un peu de pluie.
+    serie = [jour("2050-06-20", t_min=12.0, t_max=25.0, precip=3.0)]
+    r = appeler(serie, "olivier", "viabilite")
+    verifier(r, verdict="viable", facteur_limitant=None)
+    assert appeler(serie, "olivier", "gdd")["verdict"] is None
+
+
+def test_facteur_limitant_est_toujours_null_pour_les_quatre_indicateurs():
+    serie = [jour("2050-04-10", t_min=-5.0, t_max=12.0), jour("2050-07-10", t_min=15.0, t_max=37.0)]
+    for indicateur in ("jours_gel", "gdd", "stress_thermique", "bilan_hydrique"):
+        assert appeler(serie, "vigne", indicateur)["facteur_limitant"] is None, indicateur
 
 
 def test_moyenne_sur_plusieurs_annees():
@@ -267,9 +324,18 @@ def test_horizon_2030_prend_2021_2030():
 # Verdicts : les frontières exactes de la partie C du contrat
 # ======================================================================================
 def test_verdict_jours_gel_frontieres():
+    # Contrat, partie C et décision 15 : viable sous 1 jour de gel par an, à risque de 1 à 3 inclus, non viable au-delà.
     v = DIMS.lire_culture("vigne")
-    assert [calc._verdict("jours_gel", x, v) for x in (0, 0.5, 3, 3.01)] == \
-        ["viable", "a_risque", "a_risque", "non_viable"]
+    assert [calc._verdict("jours_gel", x, v) for x in (0, 0.1, 0.9, 1, 3, 3.01)] == \
+        ["viable", "viable", "viable", "a_risque", "a_risque", "non_viable"]
+
+
+def test_un_seul_jour_de_gel_en_dix_ans_est_viable():
+    # Cas relevé par le prof (maïs à Toulouse : 0,1 jour de gel par an classé « à risque »).
+    # vigne, horizon 2050 = 2041-2050 : un jour valide par année, à t_min 5.0 sauf le 10/04/2045 à -3.0 (< -2.0).
+    #   total sur les 10 années = 1 jour de gel  ->  1 / 10 = 0.1 jour par an  ->  viable (l'ancienne règle : à risque)
+    serie = [jour(f"{an}-04-10", t_min=-3.0 if an == 2045 else 5.0) for an in range(2041, 2051)]
+    verifier(appeler(serie, "vigne", "jours_gel"), valeur=0.1, nb_annees=10, verdict="viable")
 
 
 def test_verdict_stress_thermique_frontieres():
@@ -285,18 +351,190 @@ def test_verdict_gdd_frontieres():
         ["viable", "a_risque", "a_risque", "non_viable"]
 
 
+REF_BILAN = {"bilan_moyen_mm": -300.0, "ecart_type_mm": 40.0}
+
+
 def test_verdict_bilan_hydrique_frontieres():
-    # vigne, besoin 400 : viable >= 0 ; a_risque entre -0.5 x 400 = -200 (compris) et 0 ; sinon non_viable
+    # référence -300 mm, écart-type 40 mm ; aggravation = -300 - valeur
+    # viable : aggravation < 0,75 x 40 = 30 mm ; a_risque : de 30 mm (compris) à 1,5 x 40 = 60 mm (compris) ;
+    # non_viable : au-delà de 60 mm
+    #   valeur -300.00 -> 0 mm      -> viable
+    #   valeur -329.99 -> 29.99 mm  -> viable
+    #   valeur -330.00 -> 30 mm     -> a_risque (pile 0,75 σ)
+    #   valeur -360.00 -> 60 mm     -> a_risque (pile 1,5 σ)
+    #   valeur -360.01 -> 60.01 mm  -> non_viable
     v = DIMS.lire_culture("vigne")
-    assert [calc._verdict("bilan_hydrique", x, v) for x in (0, -0.01, -200, -200.01)] == \
-        ["viable", "a_risque", "a_risque", "non_viable"]
+    valeurs = (-300.0, -329.99, -330.0, -360.0, -360.01)
+    assert [calc._verdict("bilan_hydrique", x, v, "2050", REF_BILAN) for x in valeurs] == \
+        ["viable", "viable", "a_risque", "a_risque", "non_viable"]
+
+
+def test_verdict_bilan_hydrique_une_amelioration_est_viable():
+    # plus humide que la référence : l'aggravation est négative  ->  viable
+    v = DIMS.lire_culture("vigne")
+    assert [calc._verdict("bilan_hydrique", x, v, "2050", REF_BILAN) for x in (-250.0, 0.0, 120.0)] == \
+        ["viable", "viable", "viable"]
+
+
+def test_verdict_bilan_hydrique_cas_du_prof_mais_a_toulouse():
+    # Cas relevé par le prof : maïs à Toulouse, bilan de -299 mm DÈS la référence.
+    # Ancienne règle : déficit 299 / besoin 495 = 60 % > 50 %  ->  non_viable, même sans changement climatique.
+    # Nouvelle règle : en 2050 le bilan reste à -299 mm, donc aucune aggravation  ->  viable.
+    v = DIMS.lire_culture("mais_grain")
+    toulouse = {"bilan_moyen_mm": -299.0, "ecart_type_mm": 60.0}
+    assert calc._verdict("bilan_hydrique", -299.0, v, "2050", toulouse) == "viable"
+    # et s'il s'aggrave de 100 mm (100 / 60 = 1,67 σ > 1,5 σ), le verdict le voit  ->  non_viable
+    assert calc._verdict("bilan_hydrique", -399.0, v, "2050", toulouse) == "non_viable"
+
+
+def test_verdict_bilan_hydrique_ne_depend_pas_de_la_culture():
+    # même valeur, même référence : le besoin en eau de la culture n'entre plus dans le verdict
+    verdicts = {code: calc._verdict("bilan_hydrique", -345.0, DIMS.lire_culture(code), "2050", REF_BILAN)
+                for code in ("vigne", "mais_grain", "olivier")}
+    assert verdicts == {"vigne": "a_risque", "mais_grain": "a_risque", "olivier": "a_risque"}, verdicts   # 45 mm : 30 <= 45 <= 60
+
+
+def test_verdict_bilan_hydrique_a_la_reference_toujours_viable():
+    # l'horizon « reference » se compare à lui-même : viable, quelle que soit la valeur, sans lire de référence
+    v = DIMS.lire_culture("vigne")
+    assert calc._verdict("bilan_hydrique", -999.0, v, "reference", None) == "viable"
+
+
+def test_verdict_bilan_hydrique_sans_reference_utilisable_donne_none():
+    v = DIMS.lire_culture("vigne")
+    sans_ligne = None
+    sigma_nul = {"bilan_moyen_mm": -300.0, "ecart_type_mm": 0.0}
+    sigma_negatif = {"bilan_moyen_mm": -300.0, "ecart_type_mm": -5.0}
+    sans_moyenne = {"bilan_moyen_mm": None, "ecart_type_mm": 40.0}
+    sans_sigma = {"bilan_moyen_mm": -300.0, "ecart_type_mm": None}
+    for ref in (sans_ligne, sigma_nul, sigma_negatif, sans_moyenne, sans_sigma):
+        assert calc._verdict("bilan_hydrique", -500.0, v, "2050", ref) is None, ref
+
+
+# ======================================================================================
+# Bilan hydrique : le verdict lit la référence 1991-2020 (calcul complet)
+# ======================================================================================
+JOUR_SANS_PLUIE = [jour("2050-06-21", t_min=12.0, t_max=25.0, precip=0.0)]          # bilan -5.13 mm (voir plus haut)
+
+
+def test_bilan_hydrique_le_verdict_depend_de_la_reference():
+    # même série (bilan -5.13 mm), trois références : aggravation = 0 - (-5.13) = 5.13 mm
+    #   écart-type 10 mm -> 0,51 σ < 0,75 σ  -> viable
+    #   écart-type  5 mm -> 1,03 σ           -> a_risque
+    #   écart-type  2 mm -> 2,57 σ > 1,5 σ   -> non_viable
+    attendus = {10.0: "viable", 5.0: "a_risque", 2.0: "non_viable"}
+    for sigma, verdict in attendus.items():
+        r = appeler(JOUR_SANS_PLUIE, "vigne", "bilan_hydrique", dims=dims_avec_reference(0.0, sigma))
+        assert r["verdict"] == verdict, f"écart-type {sigma} : attendu {verdict}, obtenu {r['verdict']}"
+
+
+def test_bilan_hydrique_sans_ligne_de_reference_pas_de_verdict_et_viabilite_l_ignore():
+    # olivier : pas de maturité -> gdd sans verdict ; gel (t_min 10 > -8) et stress (t_max 20 < 40) : viables.
+    # Sans ligne de référence, le bilan n'a pas de verdict non plus : la viabilité vient des deux seuls verdicts : viable.
+    serie = [jour("2050-07-01", t_min=10.0, t_max=20.0, precip=0.0)]
+    sans_reference = DimsTest()
+    sans_reference.REFERENCES_BILAN = {}
+    bilan = appeler(serie, "olivier", "bilan_hydrique", dims=sans_reference)
+    assert bilan["verdict"] is None and bilan["valeur"] < 0, bilan
+    assert appeler(serie, "olivier", "viabilite", dims=sans_reference)["verdict"] == "viable"
+    # avec une référence très sèche-stable (σ 1 mm), le même bilan est une forte aggravation : il fait baisser la viabilité
+    stricte = dims_avec_reference(0.0, 1.0)
+    assert appeler(serie, "olivier", "bilan_hydrique", dims=stricte)["verdict"] == "non_viable"
+    assert appeler(serie, "olivier", "viabilite", dims=stricte)["verdict"] == "non_viable"
+
+
+class DimsSansLectureDeReference(DimsTest):
+    def lire_reference_bilan(self, code_insee, nom_modele):
+        raise AssertionError("la référence ne doit pas être lue pour l'horizon « reference »")
+
+
+def test_bilan_hydrique_a_la_reference_ne_lit_pas_la_table_et_est_viable():
+    serie = [jour("1995-06-21", t_min=12.0, t_max=25.0, precip=0.0)]
+    r = appeler(serie, "vigne", "bilan_hydrique", horizon="reference", dims=DimsSansLectureDeReference())
+    verifier(r, verdict="viable", periode="1991-2020")
+    assert abs(r["valeur"] - (-5.13)) <= 0.05, r["valeur"]
+
+
+def jour_pluie(date, precip):
+    """Un jour sans écart de température (t_max = t_min) : sqrt(0) = 0, donc ET0 = 0 et bilan du jour = pluie."""
+    return jour(date, t_min=15.0, t_max=15.0, precip=precip)
+
+
+def test_bilans_annuels_un_total_par_annee():
+    # 1991 : 10 + 5 = 15 ; 1992 : 20 ; 1993 : 30 + 0 = 30
+    serie = [jour_pluie("1991-06-01", 10.0), jour_pluie("1991-06-02", 5.0), jour_pluie("1992-06-01", 20.0),
+             jour_pluie("1993-06-01", 30.0), jour_pluie("1993-06-02", 0.0)]
+    assert calc.bilans_annuels(serie, 49.2583) == {1991: 15.0, 1992: 20.0, 1993: 30.0}
+
+
+def test_bilans_annuels_ignore_hors_periode_et_hors_fenetre():
+    # 1990 : hors de 1991-2020 ; 31 mars et 1er novembre : hors de la fenêtre avril-octobre ; 2021 : hors période
+    serie = [jour_pluie("1990-06-01", 99.0), jour_pluie("1991-03-31", 99.0), jour_pluie("1991-04-01", 7.0),
+             jour_pluie("1991-10-31", 3.0), jour_pluie("1991-11-01", 99.0), jour_pluie("2021-06-01", 99.0)]
+    assert calc.bilans_annuels(serie, 49.2583) == {1991: 10.0}
+
+
+def test_bilans_annuels_une_annee_sans_jour_valide_n_est_pas_comptee():
+    # 1991 : un seul jour, pluie manquante (null) -> année non comptée ; 1992 : 3 jours valides (4, 5, 6) -> 15
+    # ignorés : 1 sur 4 (25 %), accepté
+    serie = [jour_pluie("1991-06-01", None), jour_pluie("1992-06-01", 4.0), jour_pluie("1992-06-02", 5.0),
+             jour_pluie("1992-06-03", 6.0)]
+    assert calc.bilans_annuels(serie, 49.2583) == {1992: 15.0}
+
+
+def test_bilans_annuels_exactement_la_moitie_ignoree_est_acceptee():
+    # 2 jours dont 1 sans pluie renseignée : 50 % pile. Comme pour les indicateurs : « plus de 50 % » seulement est refusé.
+    serie = [jour_pluie("1991-06-01", 4.0), jour_pluie("1991-06-02", None)]
+    assert calc.bilans_annuels(serie, 49.2583) == {1991: 4.0}
+
+
+def test_bilans_annuels_plus_de_la_moitie_ignoree_donne_un_dictionnaire_vide():
+    # 3 jours dont 2 sans pluie renseignée : 67 % > 50 %
+    serie = [jour_pluie("1991-06-01", 4.0), jour_pluie("1991-06-02", None), jour_pluie("1991-06-03", None)]
+    assert calc.bilans_annuels(serie, 49.2583) == {}
+    assert calc.bilans_annuels([], 49.2583) == {}
+
+
+def test_statistiques_reference_calculees_a_la_main():
+    # totaux annuels 10, 20, 30 : moyenne 20 ; écarts -10, 0, +10 ; (100 + 0 + 100) / (3 - 1) = 100 ; racine = 10
+    # (un écart-type « de population » diviserait par 3 et donnerait 8.16 : ce serait faux)
+    assert calc.statistiques_reference({1991: 10.0, 1992: 20.0, 1993: 30.0}) == \
+        {"bilan_moyen_mm": 20.0, "ecart_type_mm": 10.0, "nb_annees": 3}
+
+
+def test_statistiques_reference_de_bout_en_bout():
+    # totaux 15, 20, 30 : moyenne 21.666... -> 21.67 ; écarts -6.667, -1.667, +8.333 ;
+    # (44.44 + 2.78 + 69.44) / 2 = 58.33 ; racine = 7.6376 -> 7.64
+    serie = [jour_pluie("1991-06-01", 10.0), jour_pluie("1991-06-02", 5.0), jour_pluie("1992-06-01", 20.0),
+             jour_pluie("1993-06-01", 30.0)]
+    assert calc.statistiques_reference(calc.bilans_annuels(serie, 49.2583)) == \
+        {"bilan_moyen_mm": 21.67, "ecart_type_mm": 7.64, "nb_annees": 3}
+
+
+def test_la_moyenne_de_reference_est_la_valeur_de_l_indicateur_a_l_horizon_reference():
+    # La référence stockée et le bilan calculé pour un horizon doivent se calculer de la même façon :
+    # sinon l'aggravation serait fausse dès le départ. Ici 3 années, des températures qui donnent une ET0 non nulle,
+    # un jour sans pluie renseignée (ignoré) : les deux moyennes doivent être identiques.
+    serie = [jour("1991-06-01", t_min=10.0, t_max=24.0, precip=3.0), jour("1991-06-02", t_min=11.0, t_max=26.0, precip=0.0),
+             jour("1992-07-10", t_min=14.0, t_max=31.0, precip=12.5), jour("1992-07-11", t_min=13.0, t_max=29.0, precip=None),
+             jour("1993-08-05", t_min=16.0, t_max=33.0, precip=0.0), jour("1993-08-06", t_min=15.0, t_max=30.0, precip=1.2)]
+    r = appeler(serie, "vigne", "bilan_hydrique", horizon="reference")
+    stats = calc.statistiques_reference(calc.bilans_annuels(serie, 49.2583))
+    assert stats["nb_annees"] == r["nb_annees"] == 3
+    assert abs(stats["bilan_moyen_mm"] - r["valeur"]) <= 0.011, (stats, r["valeur"])
+
+
+def test_statistiques_reference_avec_une_seule_annee_donne_none():
+    assert calc.statistiques_reference({1991: 10.0}) is None
+    assert calc.statistiques_reference({}) is None
 
 
 # ======================================================================================
 # Conformité au contrat : champs, types, unités (partie B) et codes d'erreur (partie D)
 # ======================================================================================
 CHAMPS_PARTIE_B = {"id_session", "id_utilisateur", "code_insee", "id_culture", "horizon", "modele",
-                   "periode", "indicateur", "valeur", "unite", "verdict", "nb_annees", "nb_jours_ignores"}
+                   "periode", "indicateur", "valeur", "unite", "verdict", "facteur_limitant", "nb_annees",
+                   "nb_jours_ignores"}
 UNITES_PARTIE_B = {"jours_gel": "jours", "gdd": "°C·j", "stress_thermique": "jours",
                    "bilan_hydrique": "mm", "viabilite": None}
 CODES_ERREUR_PARTIE_D = {"IDENTITE_MANQUANTE", "INDICATEUR_INCONNU", "HORIZON_INCONNU", "CULTURE_INCONNUE",
@@ -324,6 +562,9 @@ def test_contrat_resultat_champs_types_et_unites():
         else:
             assert isinstance(r["valeur"], float), f"{indicateur} : valeur doit être un nombre décimal"
         assert r["verdict"] in ("viable", "a_risque", "non_viable"), f"{indicateur} : verdict {r['verdict']!r}"
+        # facteur_limitant (décision 12) : toujours présent ; une LISTE pour la viabilité, null pour les 4 autres
+        assert r["facteur_limitant"] == (["gdd"] if indicateur == "viabilite" else None), \
+            f"{indicateur} : facteur_limitant {r['facteur_limitant']!r}"
         for champ in ("nb_annees", "nb_jours_ignores"):
             assert isinstance(r[champ], int) and not isinstance(r[champ], bool), f"{champ} doit être un entier"
 
