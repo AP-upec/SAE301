@@ -255,8 +255,9 @@ def test_fourchette_viabilite_facteur_limitant_reunit_les_responsables_des_model
 
 
 def test_fourchette_viabilite_sans_responsable_quand_tout_est_viable():
-    # olivier : pas de verdict gdd ; un jour doux -> tout est viable pour les 2 modèles
-    serie = [jour("2050-06-20", t_min=12.0, t_max=25.0, precip=3.0)]
+    # olivier : pas de verdict gdd ; un jour doux + un jour d'hiver sans gel (son gel se compte de novembre à mars,
+    # décision 16 du contrat) -> tout est viable pour les 2 modèles
+    serie = [jour("2050-06-20", t_min=12.0, t_max=25.0, precip=3.0), jour("2050-01-15", t_min=0.0, t_max=8.0)]
     enregistreur = Enregistreur()
     resultats = calculer_fourchette({MRI: serie, CMCC: serie}, "olivier", "2050", "c" * 32,
                                     dims=dims_deux_modeles(), enregistrer=enregistreur)

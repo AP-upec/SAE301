@@ -146,6 +146,18 @@ def test_script_de_migration_a_la_meme_cle_et_cree_la_table_de_reference():
     assert "DROPTABLE" not in sql, "la migration ne doit supprimer aucune table"
 
 
+def test_seuil_de_chaleur_du_ble_et_de_la_pomme_de_terre_est_30_dans_le_script_de_creation_et_dans_la_migration():
+    # Décision 16 du contrat : 30 °C au lieu de 25 °C. Une base neuve (Script_v3) et une base existante
+    # (migration, étape 5) doivent donner le même seuil, sinon les verdicts dépendent de la façon dont la base est née.
+    creation = _lire_sql("Script_v3.sql")
+    assert "('ble_tendre','Blétendre',0.0,NULL,2150.0,-4.0,30.0,500.0,15.0,22.0)" in creation
+    assert "('pomme_de_terre','Pommedeterre',6.0,NULL,1500.0,-2.0,30.0,600.0,15.0,20.0)" in creation
+    migration = _lire_sql("migration_sigma_et_cle_session.sql")
+    assert "UPDATEDim_CultureSETseuil_stress_thermique_c=30.0WHEREcode_culture='ble_tendre'" in migration
+    assert "UPDATEDim_CultureSETseuil_stress_thermique_c=30.0WHEREcode_culture='pomme_de_terre'" in migration
+    assert migration.index("CREATETABLEIFNOTEXISTSRef_Bilan_Hydrique") < migration.index("UPDATEDim_Culture")
+
+
 # --- Ref_Bilan_Hydrique : écriture (models/db.py) puis lecture (DimsBase) -----------------------
 def lire_reference(moteur):
     with moteur.connect() as c:

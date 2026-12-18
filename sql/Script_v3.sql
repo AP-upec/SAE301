@@ -114,11 +114,11 @@ INSERT INTO Dim_Culture (
     code_culture, nom_culture, t_base_c, plafond_gdd_c, gdd_maturite_cj,
     seuil_gel_c, seuil_stress_thermique_c, besoin_eau_mm, t_optimale_min_c, t_optimale_max_c
 ) VALUES
-    ('ble_tendre',     'Blé tendre',     0.0,  NULL, 2150.0, -4.0, 25.0, 500.0, 15.0, 22.0),
+    ('ble_tendre',     'Blé tendre',     0.0,  NULL, 2150.0, -4.0, 30.0, 500.0, 15.0, 22.0),
     ('mais_grain',     'Maïs grain',     6.0,  30.0, 1600.0,  0.0, 35.0, 495.0, 20.0, 30.0),
     ('tournesol',      'Tournesol',      6.0,  NULL, 1550.0, -1.0, 34.0, 420.0, 20.0, 28.0),
     ('vigne',          'Vigne',          10.0, NULL, 1300.0, -2.0, 35.0, 400.0, 25.0, 30.0),
-    ('pomme_de_terre', 'Pomme de terre', 6.0,  NULL, 1500.0, -2.0, 28.0, 600.0, 15.0, 20.0),
+    ('pomme_de_terre', 'Pomme de terre', 6.0,  NULL, 1500.0, -2.0, 30.0, 600.0, 15.0, 20.0),
     ('olivier',        'Olivier',        10.0, NULL, NULL,   -8.0, 40.0, 300.0, 25.0, 32.0);
 
 INSERT INTO Dim_Commune (code_insee, nom_commune, latitude, longitude) VALUES

@@ -28,6 +28,10 @@ class DimsTest:
                        "seuil_gel_c": -2, "seuil_stress_thermique_c": 35, "besoin_eau_mm": 400},
         "mais_grain": {"t_base_c": 6, "plafond_gdd_c": 30, "gdd_maturite_cj": 1600,
                        "seuil_gel_c": 0, "seuil_stress_thermique_c": 35, "besoin_eau_mm": 495},
+        "ble_tendre": {"t_base_c": 0, "plafond_gdd_c": None, "gdd_maturite_cj": 2150,
+                       "seuil_gel_c": -4, "seuil_stress_thermique_c": 30, "besoin_eau_mm": 500},
+        "pomme_de_terre": {"t_base_c": 6, "plafond_gdd_c": None, "gdd_maturite_cj": 1500,
+                           "seuil_gel_c": -2, "seuil_stress_thermique_c": 30, "besoin_eau_mm": 600},
         "olivier":    {"t_base_c": 10, "plafond_gdd_c": None, "gdd_maturite_cj": None,
                        "seuil_gel_c": -8, "seuil_stress_thermique_c": 40, "besoin_eau_mm": 300},
     }
@@ -248,7 +252,8 @@ def test_facteur_limitant_plusieurs_responsables_dans_l_ordre_des_indicateurs():
 
 def test_facteur_limitant_null_quand_tout_est_viable():
     # olivier (pas de maturité : le verdict gdd est null et la viabilité l'ignore). Un jour doux, un peu de pluie.
-    serie = [jour("2050-06-20", t_min=12.0, t_max=25.0, precip=3.0)]
+    # Le gel de l'olivier se compte en hiver (décision 16) : on ajoute un jour d'hiver sans gel (0.0 > -8.0).
+    serie = [jour("2050-06-20", t_min=12.0, t_max=25.0, precip=3.0), jour("2050-01-15", t_min=0.0, t_max=8.0)]
     r = appeler(serie, "olivier", "viabilite")
     verifier(r, verdict="viable", facteur_limitant=None)
     assert appeler(serie, "olivier", "gdd")["verdict"] is None
@@ -303,6 +308,111 @@ def test_fenetre_1er_avril_31_octobre_bornes_comprises():
     # 31/03 (hors) ; 01/04 (dedans) ; 31/10 (dedans) ; 01/11 (hors) ; tous à -5.0  ->  2 jours de gel
     serie = [jour(d, t_min=-5.0) for d in ("2050-03-31", "2050-04-01", "2050-10-31", "2050-11-01")]
     verifier(appeler(serie, "vigne", "jours_gel"), valeur=2.0, nb_annees=1, nb_jours_ignores=0)
+
+
+# --------------------------------------------------------------------------------------
+# Périodes propres à une culture (décision 16 du contrat)
+# --------------------------------------------------------------------------------------
+def test_ble_la_chaleur_compte_de_mai_a_juillet_bornes_comprises():
+    # Blé tendre, stress_thermique : seuls les jours du 1er mai au 31 juillet comptent. Tous à 33.0 °C > 30.
+    # 30/04 (hors) ; 01/05 (dedans) ; 31/07 (dedans) ; 01/08 (hors)  ->  2 jours ; 2 <= 5  ->  viable
+    serie = [jour(d, t_max=33.0) for d in ("2050-04-30", "2050-05-01", "2050-07-31", "2050-08-01")]
+    verifier(appeler(serie, "ble_tendre", "stress_thermique"),
+             valeur=2.0, nb_annees=1, nb_jours_ignores=0, verdict="viable")
+
+
+def test_ble_seuil_de_chaleur_30_degres_regle_stricte():
+    # Seuil du blé : 30.0, règle STRICTE t_max > 30.0. 30.0 non (pile au seuil) ; 30.1 oui ;
+    # 27.0 non (l'ancien seuil de 25.0 l'aurait compté)  ->  1 jour
+    serie = [jour("2050-06-10", t_max=30.0), jour("2050-06-11", t_max=30.1), jour("2050-06-12", t_max=27.0)]
+    verifier(appeler(serie, "ble_tendre", "stress_thermique"), valeur=1.0, verdict="viable")
+
+
+def test_pomme_de_terre_seuil_de_chaleur_30_degres_sur_avril_octobre():
+    # Pomme de terre : seuil 30.0 (décision 16), règle STRICTE t_max > 30.0, période par défaut avril-octobre.
+    # 30.0 non (pile au seuil) ; 30.1 oui ; 29.0 non (l'ancien seuil de 28.0 l'aurait compté) ;
+    # 32.0 le 15 août oui (août compte pour la pomme de terre)  ->  2 jours ; 2 <= 5  ->  viable
+    serie = [jour("2050-06-10", t_max=30.0), jour("2050-06-11", t_max=30.1), jour("2050-06-12", t_max=29.0),
+             jour("2050-08-15", t_max=32.0)]
+    verifier(appeler(serie, "pomme_de_terre", "stress_thermique"), valeur=2.0, nb_annees=1, verdict="viable")
+
+
+def test_ble_chaleur_de_juin_et_juillet_donne_les_verdicts_du_contrat():
+    # 6 jours à 33.0 °C en juin  ->  6 jours ; 5 < 6 <= 15  ->  a_risque
+    serie = [jour(f"2050-06-{j:02d}", t_max=33.0) for j in range(1, 7)]
+    verifier(appeler(serie, "ble_tendre", "stress_thermique"), valeur=6.0, verdict="a_risque")
+    # 16 jours à 33.0 °C en juillet  ->  16 jours ; 16 > 15  ->  non_viable
+    serie = [jour(f"2050-07-{j:02d}", t_max=33.0) for j in range(1, 17)]
+    verifier(appeler(serie, "ble_tendre", "stress_thermique"), valeur=16.0, verdict="non_viable")
+
+
+def test_ble_chaleur_d_aout_ne_compte_plus():
+    # La canicule d'août (après la récolte du blé) n'est plus comptée : aucun jour dans mai-juillet -> SERIE_VIDE
+    serie = [jour(f"2050-08-{j:02d}", t_max=38.0) for j in range(1, 20)]
+    verifier_erreur(appeler(serie, "ble_tendre", "stress_thermique"), "SERIE_VIDE")
+
+
+def test_la_periode_propre_au_ble_ne_touche_pas_les_autres_cultures_ni_les_autres_indicateurs():
+    # Le même jour d'août à 38.0 °C : compté pour le maïs (seuil 35, période avril-octobre) mais pas pour le blé
+    verifier(appeler([jour("2050-08-10", t_max=38.0)], "mais_grain", "stress_thermique"), valeur=1.0)
+    # Blé, gel : toujours avril-octobre. 31/03 (hors) ; 01/04 (dedans) ; 31/10 (dedans) ; 01/11 (hors) ; tous à -5.0 < -4
+    serie = [jour(d, t_min=-5.0) for d in ("2050-03-31", "2050-04-01", "2050-10-31", "2050-11-01")]
+    verifier(appeler(serie, "ble_tendre", "jours_gel"), valeur=2.0, nb_annees=1, nb_jours_ignores=0)
+
+
+def test_olivier_le_gel_compte_en_hiver_novembre_a_mars_bornes_comprises():
+    # Olivier, jours_gel (seuil -8.0, règle stricte) : la période est novembre -> mars, elle enjambe le 1er janvier.
+    # 15/01 (dedans) ; 31/03 (dedans) ; 01/04 (hors) ; 31/10 (hors) ; 01/11 (dedans) ; 31/12 (dedans) : tous à -9.0
+    # 10/12 à -8.0 (pile au seuil : ne compte pas)  ->  4 jours, 1 année ; 3 < 4  ->  non_viable
+    serie = [jour(d, t_min=-9.0) for d in ("2050-01-15", "2050-03-31", "2050-04-01", "2050-10-31", "2050-11-01",
+                                           "2050-12-31")]
+    serie.append(jour("2050-12-10", t_min=-8.0))
+    verifier(appeler(serie, "olivier", "jours_gel"),
+             valeur=4.0, nb_annees=1, nb_jours_ignores=0, verdict="non_viable")
+
+
+def test_olivier_gel_d_un_hiver_a_cheval_sur_deux_annees_et_limites_de_l_horizon():
+    # Horizon 2050 = 2041-2050. À -9.0 : 20/12/2040 (hors horizon) ; 10/01/2041 (dedans) ; 20/12/2050 (dedans) ;
+    # 10/01/2051 (hors horizon)  ->  2 jours sur 2 années (2041 et 2050) = 1.0 par an ; 1 <= 1 <= 3  ->  a_risque
+    serie = [jour(d, t_min=-9.0) for d in ("2040-12-20", "2041-01-10", "2050-12-20", "2051-01-10")]
+    verifier(appeler(serie, "olivier", "jours_gel"), valeur=1.0, nb_annees=2, verdict="a_risque")
+
+
+def test_olivier_le_gel_d_ete_ne_compte_pas_et_une_serie_d_ete_seule_est_vide():
+    verifier_erreur(appeler([jour("2050-06-20", t_min=-12.0)], "olivier", "jours_gel"), "SERIE_VIDE")
+
+
+def test_olivier_viabilite_combine_le_gel_d_hiver_et_les_autres_indicateurs_d_ete():
+    # Un jour d'hiver : 15/01 à -9.0 < -8  ->  gel = 1 jour par an  ->  a_risque (1 <= 1 <= 3).
+    # Un jour d'été : 15/07, t_max 30.0 < 40  ->  stress 0 jour  ->  viable ; gdd : olivier sans maturité -> null ;
+    # bilan hydrique : -5 mm environ, plus humide que la référence (-300 mm)  ->  viable.
+    serie = [jour("2050-01-15", t_min=-9.0, t_max=-2.0), jour("2050-07-15", t_min=15.0, t_max=30.0, precip=0.0)]
+    r = appeler(serie, "olivier", "viabilite")
+    verifier(r, verdict="a_risque", facteur_limitant=["jours_gel"])
+
+
+def test_fenetre_de_et_dans_fenetre_regles_de_la_periode():
+    from calcul_indicateurs import _dans_fenetre, fenetre_de
+    assert fenetre_de("vigne", "gdd") == calc.FENETRE == ((4, 1), (10, 31))
+    assert fenetre_de("ble_tendre", "stress_thermique") == ((5, 1), (7, 31))
+    assert fenetre_de("olivier", "jours_gel") == ((11, 1), (3, 31))
+    assert fenetre_de("ble_tendre", "gdd") == calc.FENETRE and fenetre_de("olivier", "stress_thermique") == calc.FENETRE
+    # période normale (début avant la fin)
+    ete = ((5, 1), (7, 31))
+    assert [_dans_fenetre(date(2050, m, j), ete) for m, j in ((4, 30), (5, 1), (7, 31), (8, 1))] == [False, True, True, False]
+    # période qui enjambe le 1er janvier
+    hiver = ((11, 1), (3, 31))
+    assert [_dans_fenetre(date(2050, m, j), hiver) for m, j in
+            ((10, 31), (11, 1), (12, 31), (1, 1), (3, 31), (4, 1), (7, 15))] == [False, True, True, True, True, False, False]
+
+
+def test_les_exceptions_de_periode_sont_bien_formees_et_jamais_pour_le_bilan_hydrique():
+    # Le bilan hydrique se compare à une référence calculée sur la période par défaut : jamais d'exception pour lui.
+    for (culture, indicateur), (debut, fin) in calc.FENETRES_PAR_CULTURE.items():
+        assert indicateur in calc.INDICATEURS and indicateur != "bilan_hydrique", (culture, indicateur)
+        assert culture in ("ble_tendre", "olivier"), culture
+        for mois, jour_du_mois in (debut, fin):
+            date(2051, mois, jour_du_mois)                  # une vraie date, sinon ValueError
 
 
 def test_horizon_reference_bornes_1991_2020():
@@ -431,16 +541,18 @@ def test_bilan_hydrique_le_verdict_depend_de_la_reference():
 def test_bilan_hydrique_sans_ligne_de_reference_pas_de_verdict_et_viabilite_l_ignore():
     # olivier : pas de maturité -> gdd sans verdict ; gel (t_min 10 > -8) et stress (t_max 20 < 40) : viables.
     # Sans ligne de référence, le bilan n'a pas de verdict non plus : la viabilité vient des deux seuls verdicts : viable.
+    # (+ un jour d'hiver sans gel : le gel de l'olivier se compte de novembre à mars, décision 16)
     serie = [jour("2050-07-01", t_min=10.0, t_max=20.0, precip=0.0)]
+    avec_hiver = serie + [jour("2050-01-15", t_min=0.0, t_max=8.0)]
     sans_reference = DimsTest()
     sans_reference.REFERENCES_BILAN = {}
     bilan = appeler(serie, "olivier", "bilan_hydrique", dims=sans_reference)
     assert bilan["verdict"] is None and bilan["valeur"] < 0, bilan
-    assert appeler(serie, "olivier", "viabilite", dims=sans_reference)["verdict"] == "viable"
+    assert appeler(avec_hiver, "olivier", "viabilite", dims=sans_reference)["verdict"] == "viable"
     # avec une référence très sèche-stable (σ 1 mm), le même bilan est une forte aggravation : il fait baisser la viabilité
     stricte = dims_avec_reference(0.0, 1.0)
     assert appeler(serie, "olivier", "bilan_hydrique", dims=stricte)["verdict"] == "non_viable"
-    assert appeler(serie, "olivier", "viabilite", dims=stricte)["verdict"] == "non_viable"
+    assert appeler(avec_hiver, "olivier", "viabilite", dims=stricte)["verdict"] == "non_viable"
 
 
 class DimsSansLectureDeReference(DimsTest):

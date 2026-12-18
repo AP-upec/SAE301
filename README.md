@@ -121,12 +121,12 @@ Les requêtes de contrôle et de synthèse sont dans `sql/requete_etoile.sql` : 
 À lancer depuis la racine du projet :
 
 ```bash
-python data/test_calcul_indicateurs.py     # 54 tests du module de calcul
+python data/test_calcul_indicateurs.py     # 66 tests du module de calcul
 python data/test_chaine.py                 # 26 tests de la chaîne calcul → enregistrement (dont la fourchette des 2 modèles)
 python data/test_courbes.py               # 21 tests des courbes d'évolution (fourchette entre les 2 modèles)
-python -m tests.test_reference_bilan       # 22 tests de la clé avec id_session, de la référence du bilan, du précalcul et des limites de l'API
+python -m tests.test_reference_bilan       # 23 tests de la clé avec id_session, de la référence du bilan, du précalcul et des limites de l'API
 python -m tests.test_verifier_modeles      # 11 tests du script de vérification des 2 modèles
-python -m tests.test_diagnostic_cultures   # 13 tests du script de diagnostic des cultures
+python -m tests.test_diagnostic_cultures   # 15 tests du script de diagnostic des cultures
 python -m tests.test_verifier_archive      # 17 tests du contrôle de l'archive à déposer (secrets, .env, fichiers cités)
 python -m tests.test_identite             # tests de l'identifiant de session
 python -m tests.test_cache                 # tests du cache
