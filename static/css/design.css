@@ -347,6 +347,29 @@ h1, h2, h3 { color: var(--vert-fonce); line-height: 1.2; }
     font-weight: bold;
 }
 
+/* ----- Incertitude et justification du verdict ----- */
+.resultat .justification {
+    margin: 0.8rem 0;
+    text-align: center;
+}
+
+.resultat .avertissement {
+    margin: 0.6rem 0;
+    padding: 0.6rem 0.9rem;
+    border-left: 4px solid #7a4b00;
+    border-radius: 6px;
+    background: #fdf0d5;
+    color: #5c3800;
+    font-size: 0.95rem;
+}
+
+.detail-modeles {
+    display: block;
+    margin-top: 0.2rem;
+    font-size: 0.8rem;
+    color: #555555;
+}
+
 /* ----- Formulaires de compte ----- */
 .authentification {
     max-width: 680px;
