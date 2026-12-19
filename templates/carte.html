@@ -7,7 +7,7 @@
 
     <div class="carte-mise-en-page">
 
-        <form class="selection" method="get" action="{{ url_for('carte.index') }}">
+        <form class="selection" method="get" action="{{ url_for('carte.index') }}" data-attente>
             <h2>Votre choix</h2>
 
             <label for="code_insee">Commune</label>
@@ -34,8 +34,8 @@
                 {% endfor %}
             </select>
 
-            <button type="submit">Voir les résultats</button>
-            <p class="patience">Le premier calcul peut prendre une dizaine de secondes.</p>
+            <button type="submit" data-attente-bouton aria-live="polite">Voir les résultats</button>
+            <p class="patience">La récupération des données peut prendre quelques secondes.</p>
         </form>
 
         <section id="resultat" class="resultat" aria-live="polite">
@@ -45,13 +45,32 @@
                 <p class="erreur" role="alert">{{ erreur }}</p>
 
             {% elif resultats %}
-                {% set global = resultats | selectattr("indicateur", "equalto", "viabilite") | first %}
+                {% set global = resultats["viabilite"] %}
+                {% set exemple = global.par_modele.values() | first %}
                 <div class="verdict-global verdict-{{ global.verdict or 'aucun' }}">
                     Viabilité : <strong>{{ libelles_verdicts.get(global.verdict, "Non évaluable") }}</strong>
                 </div>
+
+                {% if global.facteur_limitant %}
+                    <p class="justification">
+                        Ce verdict est dû à :
+                        <strong>{% for f in global.facteur_limitant %}{{ libelles_indicateurs[f] }}{% if not loop.last %}, {% endif %}{% endfor %}</strong>.
+                    </p>
+                {% endif %}
+                {% if global.accord == false %}
+                    <p class="avertissement" role="note">
+                        Les deux modèles climatiques ne sont pas d'accord : nous affichons le verdict le plus défavorable.
+                    </p>
+                {% endif %}
+                {% if modeles_utilises | length == 1 %}
+                    <p class="avertissement" role="note">
+                        Un seul modèle disponible ({{ modeles_utilises[0] }}) : pas de fourchette pour cette recherche.
+                    </p>
+                {% endif %}
+
                 <p class="periode">
-                    Moyenne par an sur {{ global.periode }}, du 1<sup>er</sup> avril au 31 octobre
-                    ({{ global.nb_annees }} année(s) prise(s) en compte).
+                    Moyenne par an sur {{ exemple.periode }}, du 1<sup>er</sup> avril au 31 octobre
+                    ({{ exemple.nb_annees }} année(s) prise(s) en compte).
                 </p>
 
                 <table class="tableau-indicateurs">
@@ -59,31 +78,45 @@
                     <thead>
                         <tr>
                             <th scope="col">Indicateur</th>
-                            <th scope="col">Valeur moyenne par an</th>
+                            <th scope="col">Valeur moyenne par an (fourchette des modèles)</th>
                             <th scope="col">Verdict</th>
                         </tr>
                     </thead>
                     <tbody>
-                        {% for r in resultats if r.indicateur != "viabilite" %}
+                        {% for nom, r in resultats.items() if nom != "viabilite" %}
                             <tr>
-                                <th scope="row">{{ libelles_indicateurs[r.indicateur] }}</th>
-                                <td>{{ "%.1f" | format(r.valeur) }} {{ r.unite }}</td>
-                                <td><span class="pastille verdict-{{ r.verdict or 'aucun' }}">
-                                    {{ libelles_verdicts.get(r.verdict, "Non évaluable") }}</span></td>
+                                <th scope="row">{{ libelles_indicateurs[nom] }}</th>
+                                <td>
+                                    {% if r.min == r.max %}
+                                        {{ "%.1f" | format(r.min) }} {{ r.unite }}
+                                    {% else %}
+                                        de {{ "%.1f" | format(r.min) }} à {{ "%.1f" | format(r.max) }} {{ r.unite }}
+                                    {% endif %}
+                                    {% if r.par_modele | length > 1 %}
+                                        <span class="detail-modeles">
+                                            {% for modele, rm in r.par_modele.items() %}{{ modele }} : {{ "%.1f" | format(rm.valeur) }}{% if not loop.last %} · {% endif %}{% endfor %}
+                                        </span>
+                                    {% endif %}
+                                </td>
+                                <td>
+                                    <span class="pastille verdict-{{ r.verdict or 'aucun' }}">
+                                        {{ libelles_verdicts.get(r.verdict, "Non évaluable") }}</span>
+                                    {% if r.accord == false %}<span class="detail-modeles">modèles en désaccord</span>{% endif %}
+                                </td>
                             </tr>
                         {% endfor %}
                     </tbody>
                 </table>
 
-                {% if global.nb_jours_ignores %}
-                    <p class="note">{{ global.nb_jours_ignores }} jour(s) ignoré(s) pour cause de données manquantes.</p>
+                {% if exemple.nb_jours_ignores %}
+                    <p class="note">{{ exemple.nb_jours_ignores }} jour(s) ignoré(s) pour cause de données manquantes.</p>
                 {% endif %}
 
             {% else %}
                 <p>Choisissez une commune, une culture et un horizon.</p>
             {% endif %}
 
-            <p class="source">Source des données : Open-Meteo (modèle {{ modele }}). Une projection n'est pas une prédiction.</p>
+            <p class="source">Source des données : Open-Meteo (modèles {{ modeles | join(" et ") }}). Une projection n'est pas une prédiction : l'écart entre les deux modèles montre l'incertitude.</p>
         </section>
 
     </div>

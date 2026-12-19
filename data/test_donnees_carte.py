@@ -39,11 +39,15 @@ def base_de_test():
     return c
 
 
-def ajouter(c, insee, modele, indicateur, valeur, verdict, culture=1, temps=4, unite="jours"):
+SESSION_PRECALCUL = "precalcul-carte"       # la carte ne lit que les résultats précalculés, jamais ceux d'un visiteur
+
+
+def ajouter(c, insee, modele, indicateur, valeur, verdict, culture=1, temps=4, unite="jours",
+            session=SESSION_PRECALCUL):
     c.execute("INSERT INTO Fact_Indicateur (id_session, id_utilisateur, code_insee, id_culture, id_modele, id_temps,"
               " indicateur, valeur, unite, verdict, nb_annees, nb_jours_ignores)"
-              " VALUES ('secret-de-session', 'utilisateur-x', ?, ?, ?, ?, ?, ?, ?, ?, 10, 0)",
-              (insee, culture, modele, temps, indicateur, valeur, unite, verdict))
+              " VALUES (?, 'utilisateur-x', ?, ?, ?, ?, ?, ?, ?, ?, 10, 0)",
+              (session, insee, culture, modele, temps, indicateur, valeur, unite, verdict))
 
 
 def jeu_complet():
@@ -104,7 +108,20 @@ def test_requete_ne_sort_aucune_donnee_de_session():
     lignes = DimsBase(jeu_complet()).lister_donnees_carte("vigne", "2050")
     for ligne in lignes:
         assert "id_session" not in ligne and "id_utilisateur" not in ligne, f"fuite RGPD : {sorted(ligne)}"
-        assert "secret-de-session" not in ligne.values() and "utilisateur-x" not in ligne.values()
+        assert SESSION_PRECALCUL not in ligne.values() and "utilisateur-x" not in ligne.values()
+
+
+def test_requete_ne_lit_pas_les_resultats_d_un_visiteur():
+    # Toulouse a un résultat, mais enregistré par un visiteur (pas par le précalcul) : la carte ne doit pas l'afficher,
+    # sinon on montrerait le choix d'une personne à tout le monde (RGPD).
+    c = jeu_complet()
+    ajouter(c, "31555", 1, "jours_gel", 0.0, "viable", session="secret-de-session")
+    lignes = DimsBase(c).lister_donnees_carte("vigne", "2050")
+    assert "31555" not in {l["code_insee"] for l in lignes}, "le résultat d'un visiteur ne doit pas apparaître"
+    assert len(lignes) == 10, len(lignes)
+    # et on peut demander une autre session précalculée explicitement
+    assert {l["code_insee"] for l in DimsBase(c).lister_donnees_carte("vigne", "2050", id_session="secret-de-session")} \
+        == {"31555"}
 
 
 def test_requete_culture_ou_horizon_sans_resultat_donne_liste_vide():

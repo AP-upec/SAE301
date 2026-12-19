@@ -2,6 +2,7 @@
 -- USE climat_cultures;
 
 SET FOREIGN_KEY_CHECKS = 0;
+DROP TABLE IF EXISTS Ref_Bilan_Hydrique;
 DROP TABLE IF EXISTS Fact_Indicateur;
 DROP TABLE IF EXISTS Dim_Culture;
 DROP TABLE IF EXISTS Dim_Commune;
@@ -44,7 +45,7 @@ CREATE TABLE Dim_Temps (
 
 CREATE TABLE Fact_Indicateur (
     id_fait          INT PRIMARY KEY AUTO_INCREMENT,
-    id_session       VARCHAR(32),
+    id_session       VARCHAR(32) NOT NULL,
     id_utilisateur   VARCHAR(50),
     code_insee       VARCHAR(5) NOT NULL,
     id_culture       INT NOT NULL,
@@ -59,7 +60,11 @@ CREATE TABLE Fact_Indicateur (
     date_calcul      DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
 
     INDEX idx_fact_session (id_session),
+    INDEX idx_fact_commune (code_insee),
+    -- Une ligne par session et par combinaison métier : deux visiteurs ne s'écrasent plus
+    -- (décision d'équipe du 10/12/2026) et l'effacement d'une session ne touche que ses lignes.
     UNIQUE KEY uq_fact_metier (
+        id_session,
         code_insee,
         id_culture,
         id_modele,
@@ -77,6 +82,24 @@ CREATE TABLE Fact_Indicateur (
         REFERENCES Dim_Temps(id_temps)
 );
 
+-- Bilan hydrique de référence (1991-2020) : une ligne par commune et par modèle, précalculée par
+-- python -m scripts.precalculer_references. Le verdict du bilan hydrique compare l'horizon choisi
+-- à cette référence, en écarts-types (ecart_type_mm = variation du bilan d'une année à l'autre).
+CREATE TABLE Ref_Bilan_Hydrique (
+    code_insee     VARCHAR(5) NOT NULL,
+    id_modele      INT NOT NULL,
+    bilan_moyen_mm DOUBLE NOT NULL,
+    ecart_type_mm  DOUBLE NOT NULL,
+    nb_annees      INT NOT NULL,
+    date_calcul    DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+
+    PRIMARY KEY (code_insee, id_modele),
+    CONSTRAINT fk_ref_commune FOREIGN KEY (code_insee)
+        REFERENCES Dim_Commune(code_insee),
+    CONSTRAINT fk_ref_modele FOREIGN KEY (id_modele)
+        REFERENCES Dim_Modele(id_modele)
+);
+
 -- =========================================================================
 -- Peuplement des dimensions
 -- =========================================================================
@@ -91,11 +114,11 @@ INSERT INTO Dim_Culture (
     code_culture, nom_culture, t_base_c, plafond_gdd_c, gdd_maturite_cj,
     seuil_gel_c, seuil_stress_thermique_c, besoin_eau_mm, t_optimale_min_c, t_optimale_max_c
 ) VALUES
-    ('ble_tendre',     'Blé tendre',     0.0,  NULL, 2150.0, -4.0, 25.0, 500.0, 15.0, 22.0),
+    ('ble_tendre',     'Blé tendre',     0.0,  NULL, 2150.0, -4.0, 30.0, 500.0, 15.0, 22.0),
     ('mais_grain',     'Maïs grain',     6.0,  30.0, 1600.0,  0.0, 35.0, 495.0, 20.0, 30.0),
     ('tournesol',      'Tournesol',      6.0,  NULL, 1550.0, -1.0, 34.0, 420.0, 20.0, 28.0),
     ('vigne',          'Vigne',          10.0, NULL, 1300.0, -2.0, 35.0, 400.0, 25.0, 30.0),
-    ('pomme_de_terre', 'Pomme de terre', 6.0,  NULL, 1500.0, -2.0, 28.0, 600.0, 15.0, 20.0),
+    ('pomme_de_terre', 'Pomme de terre', 6.0,  NULL, 1500.0, -2.0, 30.0, 600.0, 15.0, 20.0),
     ('olivier',        'Olivier',        10.0, NULL, NULL,   -8.0, 40.0, 300.0, 25.0, 32.0);
 
 INSERT INTO Dim_Commune (code_insee, nom_commune, latitude, longitude) VALUES

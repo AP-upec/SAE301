@@ -5,7 +5,8 @@ Ce fichier fait le lien entre le calcul (calcul_indicateurs.py) et la base MySQL
   - connecter() : ouvre la connexion avec les identifiants du fichier .env
                   (jamais écrits dans le code, jamais dans l'archive : voir .env.example) ;
   - DimsBase    : lit dans la base les seuils d'une culture (Dim_Culture), la latitude d'une
-                  commune (Dim_Commune) et les modèles climatiques (Dim_Modele).
+                  commune (Dim_Commune), les modèles climatiques (Dim_Modele) et le bilan hydrique
+                  de référence 1991-2020 (Ref_Bilan_Hydrique).
 
 Variables attendues dans le fichier .env :
     DB_HOST, DB_PORT (facultatif, 3306 par défaut), DB_NAME, DB_USER, DB_PASSWORD
@@ -121,6 +122,24 @@ class DimsBase:
         ligne = self._lire_une_ligne(
             f"SELECT 1 FROM Dim_Modele WHERE nom_modele = {self.marqueur} LIMIT 1", (nom_modele,))
         return ligne is not None
+
+    def lire_reference_bilan(self, code_insee, nom_modele):
+        """Bilan hydrique moyen de 1991-2020 et son écart-type d'une année à l'autre, pour une commune
+        et un modèle : {"bilan_moyen_mm": ..., "ecart_type_mm": ...}, ou None si la ligne n'existe pas
+        (il faut alors lancer python -m scripts.precalculer_references)."""
+        requete = (f"SELECT r.bilan_moyen_mm, r.ecart_type_mm FROM Ref_Bilan_Hydrique r "
+                   f"JOIN Dim_Modele m ON m.id_modele = r.id_modele "
+                   f"WHERE r.code_insee = {self.marqueur} AND m.nom_modele = {self.marqueur} LIMIT 1")
+        try:
+            ligne = self._lire_une_ligne(requete, (code_insee, nom_modele))
+        except Exception as erreur:
+            if "Ref_Bilan_Hydrique" in str(erreur):
+                raise RuntimeError("La table Ref_Bilan_Hydrique n'existe pas : "
+                                   "rejouer sql/migration_sigma_et_cle_session.sql sur la base.") from erreur
+            raise
+        if ligne is None:
+            return None
+        return {"bilan_moyen_mm": ligne["bilan_moyen_mm"], "ecart_type_mm": ligne["ecart_type_mm"]}
 
     def lister_donnees_carte(self, code_culture, horizon, nom_modele=None, id_session="precalcul-carte"):
         """Récupère les indicateurs par commune avec coordonnées pour l'affichage sur carte."""
