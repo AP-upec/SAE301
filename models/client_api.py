@@ -4,16 +4,22 @@ Client de l'API Open-Meteo
 """
 import json
 import logging
+import os
 import re
 import time
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlencode
 from urllib.request import urlopen
 
+from dotenv import load_dotenv
+
 from models import cache
+
+load_dotenv()
 
 logger = logging.getLogger(__name__)
 URL_API = "https://climate-api.open-meteo.com/v1/climate"
+URL_API_CLIENT = "https://customer-climate-api.open-meteo.com/v1/climate"
 DELAI_MAX_S = 20                
 ATTENTES_RETENTATIVES_S = [1, 2]  
 MESSAGE_INDISPONIBLE = "Les données climatiques sont momentanément indisponibles. Veuillez réessayer."
@@ -89,11 +95,22 @@ def lire_retry_after(erreur):
         return None
 
 
+def _construire_url_api(parametres):
+    """Construit l'URL de l'API dédiée si une clé est configurée, sinon l'URL gratuite."""
+    cle_api = os.getenv("OPENMETEO_API_KEY", "").strip()
+    parametres_api = dict(parametres)
+    url_api = URL_API
+    if cle_api:
+        url_api = URL_API_CLIENT
+        parametres_api["apikey"] = cle_api
+    return url_api + "?" + urlencode(parametres_api)
+
+
 def appeler_api(parametres, ouvrir_url=urlopen, attendre=time.sleep):
     """Appelle l'API et renvoie le JSON décodé.
     Nouvelle tentative seulement si : délai dépassé, réseau coupé, HTTP 429 ou 5xx.
     Sur un 429, on respecte l'attente demandée par l'API (Retry-After) si elle est courte."""
-    url = URL_API + "?" + urlencode(parametres)
+    url = _construire_url_api(parametres)
     message, detail = MESSAGE_PANNE, ""
     attente_demandee = None
     for tentative in range(len(ATTENTES_RETENTATIVES_S) + 1):

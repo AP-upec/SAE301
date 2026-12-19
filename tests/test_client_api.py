@@ -6,7 +6,10 @@ Lancer : python -m tests.test_client_api
 
 import io
 import json
+import os
 from urllib.error import HTTPError, URLError
+from urllib.parse import parse_qs, urlsplit
+from unittest.mock import patch
 
 import models.cache as cache
 import models.client_api as client
@@ -34,9 +37,11 @@ class FausseAPI:
     def __init__(self, *scenario):
         self.scenario = list(scenario)
         self.nb_appels = 0
+        self.urls = []
 
     def __call__(self, url, timeout):
         self.nb_appels += 1
+        self.urls.append(url)
         element = self.scenario.pop(0)
         if isinstance(element, Exception):
             raise element
@@ -183,6 +188,26 @@ api = FausseAPI(*[HTTPError("url", 503, "Service Unavailable", None, None)] * 3)
 e = doit_echouer(lambda: appeler(api))
 assert e.message == client.MESSAGE_PANNE and api.nb_appels == 3
 print("TEST 17 : erreur 503 -> message de panne après 3 essais OK")
+
+# La clé sélectionne l'endpoint réservé et reste dans la requête serveur.
+vider_cache()
+api = FausseAPI(reponse())
+with patch.dict(os.environ, {"OPENMETEO_API_KEY": "cle-test-factice"}):
+    appeler(api)
+url = urlsplit(api.urls[0])
+assert url.netloc == "customer-climate-api.open-meteo.com"
+assert parse_qs(url.query)["apikey"] == ["cle-test-factice"]
+print("TEST 18 : clé configurée -> endpoint client et paramètre apikey OK")
+
+# Sans clé, le client reste sur l'API gratuite et n'envoie pas de paramètre apikey.
+vider_cache()
+api = FausseAPI(reponse())
+with patch.dict(os.environ, {}, clear=True):
+    appeler(api)
+url = urlsplit(api.urls[0])
+assert url.netloc == "climate-api.open-meteo.com"
+assert "apikey" not in parse_qs(url.query)
+print("TEST 19 : clé absente -> repli API gratuite sans apikey OK")
 
 vider_cache()
 print("\nTous les tests du client API sont passés.")
