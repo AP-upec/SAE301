@@ -52,6 +52,11 @@ class TestDessin(unittest.TestCase):
         courbe = {**COURBE, "points": [point("reference", 0, 0, "viable"), point("2050", 0, 0, "viable")]}
         self.assertIsNotNone(dessiner_courbe(courbe))
 
+    def test_petites_valeurs_graduations_differentes(self):
+        courbe = {**COURBE, "points": [point("reference", 0.0, 0.0, "viable"), point("2030", 0.1, 0.1, "viable")]}
+        textes = [t["texte"] for t in dessiner_courbe(courbe)["graduations"]]
+        self.assertEqual(len(set(textes)), 3)               # pas trois fois « 0.0 »
+
 
 class TestPageCarte(unittest.TestCase):
 

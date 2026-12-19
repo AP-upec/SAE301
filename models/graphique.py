@@ -12,9 +12,17 @@ HORIZONS_AXE = ["reference", "2030", "2040", "2050"]
 LIBELLES_AXE = {"reference": "1991-2020", "2030": "2030", "2040": "2040", "2050": "2050"}
 
 
-def _arrondi(valeur):
-    """Valeur lisible pour une graduation (pas de « 1452.37 » sur l'axe)."""
-    return f"{valeur:.0f}" if abs(valeur) >= 10 else f"{valeur:.1f}"
+def _arrondi(valeur, ecart=None):
+    """Valeur lisible pour une graduation (pas de « 1452.37 » sur l'axe).
+    Le nombre de décimales dépend de l'écart entre les valeurs : sur un petit écart (0,02 à 0,1 jour de gel),
+    il faut des décimales, sinon toutes les graduations s'afficheraient « 0.0 »."""
+    if ecart is None:
+        ecart = abs(valeur)
+    if ecart >= 10:
+        return f"{valeur:.0f}"
+    if ecart >= 1:
+        return f"{valeur:.1f}"
+    return f"{valeur:.2f}"
 
 
 def dessiner_courbe(courbe):
@@ -58,7 +66,8 @@ def dessiner_courbe(courbe):
                   "horizon": LIBELLES_AXE[p["horizon"]], "min": p["min"], "max": p["max"]}
                  for p in points]
 
-    graduations = [{"y": y(v), "texte": _arrondi(v)} for v in (bas + marge, (bas + haut) / 2, haut - marge)]
+    ecart = (haut - bas) - 2 * marge             # écart réel entre la plus petite et la plus grande valeur
+    graduations = [{"y": y(v), "texte": _arrondi(v, ecart)} for v in (bas + marge, (bas + haut) / 2, haut - marge)]
     axe = [{"x": x(h), "texte": LIBELLES_AXE[h]} for h in HORIZONS_AXE]
 
     # Texte pour les lecteurs d'écran (accessibilité) : la même information que le dessin
