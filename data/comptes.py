@@ -127,14 +127,14 @@ class ComptesBase:
             (id_utilisateur,))
 
     def supprimer_utilisateur(self, id_utilisateur):
-        """Droit à l'effacement : supprime le compte et coupe tout lien avec ses résultats.
-        Les lignes de Fact_Indicateur sont ANONYMISÉES (id_utilisateur -> NULL), pas supprimées : ce sont des calculs
-        climatiques partagés (clé uq_fact_metier sans id_utilisateur), que la carte et les autres visiteurs utilisent.
-        Renvoie True si le compte existait. À valider avec Amir (procédure d'effacement)."""
+        """Droit à l'effacement : supprime le compte ET les résultats qui y sont rattachés, comme la page
+        confidentialité le promet. Depuis la décision du 10/12/2026, la clé uq_fact_metier contient id_session :
+        chaque visiteur a ses propres lignes, les supprimer ne touche donc pas les autres visiteurs. Les lignes de
+        précalcul (carte, courbes) n'ont pas d'id_utilisateur et ne sont jamais concernées.
+        Même effet que la partie 3 de sql/rgpd_isolation_effacement.sql. Renvoie True si le compte existait."""
         m = self.marqueur
         try:
-            self._ecrire(f"UPDATE Fact_Indicateur SET id_utilisateur = NULL WHERE id_utilisateur = {m}",
-                         (id_utilisateur,))
+            self._ecrire(f"DELETE FROM Fact_Indicateur WHERE id_utilisateur = {m}", (id_utilisateur,))
             supprimes = self._ecrire(f"DELETE FROM Utilisateur WHERE id_utilisateur = {m}", (id_utilisateur,))
             self.connexion.commit()
         except Exception:

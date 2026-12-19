@@ -128,6 +128,7 @@ python -m tests.test_reference_bilan       # 23 tests de la clé avec id_session
 python -m tests.test_verifier_modeles      # 11 tests du script de vérification des 2 modèles
 python -m tests.test_diagnostic_cultures   # 15 tests du script de diagnostic des cultures
 python -m tests.test_verifier_archive      # 17 tests du contrôle de l'archive à déposer (secrets, .env, fichiers cités)
+python -m unittest tests.test_rgpd_effacement  # 11 tests des requêtes RGPD d'isolation et d'effacement (sql/rgpd_isolation_effacement.sql)
 python -m unittest tests.test_identite     # tests de l'identifiant de session
 python -m unittest tests.test_erreurs      # tests des pages d'erreur 404 et 500
 python -m tests.test_cache                 # tests du cache

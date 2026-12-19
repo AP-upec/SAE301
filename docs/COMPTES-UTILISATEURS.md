@@ -56,9 +56,7 @@ Pour la connexion, afficher un seul message : « E-mail ou mot de passe incorrec
 
 ## À régler avec l'équipe
 
-- **Effacement (Amir)** : `supprimer_utilisateur` supprime le compte et met `id_utilisateur = NULL` dans ses lignes de
-  `Fact_Indicateur`, au lieu de les supprimer : ces lignes sont des calculs climatiques partagés (la clé `uq_fact_metier` ne
-  contient pas `id_utilisateur`), et la carte les utilise. À confirmer avec la procédure d'effacement de la conception RGPD.
+- **Effacement** (réglé le 18/12) : `supprimer_utilisateur` supprime le compte **et** les lignes de `Fact_Indicateur` qui y sont rattachées, comme la page confidentialité le promet. C'est possible sans toucher aux autres visiteurs depuis que la clé `uq_fact_metier` contient `id_session` (décision du 10/12). Les lignes de précalcul n'ont pas d'`id_utilisateur` et ne sont jamais effacées. La procédure manuelle équivalente (visiteur sans compte ou compte) est `sql/rgpd_isolation_effacement.sql`, testée par `tests/test_rgpd_effacement.py`.
 - **DEV** : une vraie `SECRET_KEY` aléatoire dans le `.env` (la valeur par défaut `dev-secret` de `config.py` permet de
   falsifier les cookies de session), et `SESSION_COOKIE_SECURE = True` une fois le site en HTTPS.
 - **Contrat** : ajouter la table `Utilisateur` et ces trois fonctions au contrat d'interface (version suivante).

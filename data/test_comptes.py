@@ -136,7 +136,7 @@ def test_lire_utilisateur_ne_montre_jamais_l_empreinte():
 
 
 # --- Suppression (droit à l'effacement) ---------------------------------------------------
-def test_suppression_anonymise_les_resultats_sans_toucher_ceux_des_autres():
+def test_suppression_efface_les_resultats_du_compte_sans_toucher_ceux_des_autres():
     c = base_de_test()
     moi = ComptesBase(c).creer_utilisateur(EMAIL, MDP, True)
     autre = ComptesBase(c).creer_utilisateur("autre@exemple.fr", MDP, True)
@@ -144,9 +144,10 @@ def test_suppression_anonymise_les_resultats_sans_toucher_ceux_des_autres():
                   [(moi, "gdd"), (moi, "jours_gel"), (autre, "gdd"), (None, "gdd")])
     assert ComptesBase(c).supprimer_utilisateur(moi) is True
     assert ComptesBase(c).lire_utilisateur(moi) is None and ComptesBase(c).verifier_connexion(EMAIL, MDP) is None
-    assert c.execute("SELECT COUNT(*) FROM Fact_Indicateur").fetchone()[0] == 4, "les résultats ne doivent pas disparaître"
     assert c.execute("SELECT COUNT(*) FROM Fact_Indicateur WHERE id_utilisateur = ?", (moi,)).fetchone()[0] == 0
+    assert c.execute("SELECT COUNT(*) FROM Fact_Indicateur").fetchone()[0] == 2, "ses 2 résultats sont effacés, les 2 autres restent"
     assert c.execute("SELECT COUNT(*) FROM Fact_Indicateur WHERE id_utilisateur = ?", (autre,)).fetchone()[0] == 1
+    assert c.execute("SELECT COUNT(*) FROM Fact_Indicateur WHERE id_utilisateur IS NULL").fetchone()[0] == 1, "les lignes sans compte (précalcul) restent"
     assert nb_utilisateurs(c) == 1
 
 
