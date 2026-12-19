@@ -1,9 +1,10 @@
 from concurrent.futures import ThreadPoolExecutor
-
 from flask import Blueprint, current_app, render_template, request, session
 from sqlalchemy.exc import SQLAlchemyError
-
+from data.acces_base import connecter
 from data.chaine import MODELES_RETENUS, calculer_et_enregistrer, calculer_fourchette
+from data.courbes import preparer_courbes
+from models.graphique import dessiner_courbe
 from models.client_api import ClientAPIErreur, obtenir_serie
 from models.identite import obtenir_id_session
 from models.referentiels import lister_communes, lister_cultures
@@ -122,6 +123,22 @@ def calculer_pour(choix):
     return resultats, list(series), None
 
 
+def lire_graphiques(code_insee, culture):
+    """Courbes d'évolution (E3) lues dans les résultats précalculés par DATA, prêtes à dessiner.
+    Le graphique est un PLUS : s'il est indisponible (base, précalcul pas encore fait), la page s'affiche
+    quand même, avec un message. Renvoie {indicateur: dessin ou None}, ou None en cas d'erreur."""
+    try:
+        connexion = connecter()
+        try:
+            courbes = preparer_courbes(connexion, code_insee, culture)
+        finally:
+            connexion.close()
+    except Exception:
+        current_app.logger.warning("Courbes d'évolution indisponibles", exc_info=True)
+        return None
+    return {indicateur: dessiner_courbe(courbe) for indicateur, courbe in courbes.items()}
+
+
 @bp_carte.route("/carte")
 def index():
     # 1. Les listes de choix viennent de la base
@@ -148,6 +165,7 @@ def index():
     erreur = None
     resultats = None
     modeles_utilises = None
+    graphiques = None
     code_http = 200
     if any(choix.values()):
         erreur = verifier_choix(choix, communes, cultures)
@@ -155,10 +173,12 @@ def index():
             code_http = 400                     # demande invalide
         else:
             resultats, modeles_utilises, erreur = calculer_pour(choix)
-
+            if resultats:
+                graphiques = lire_graphiques(choix["code_insee"], choix["culture"])
+    
     return render_template(
         "carte.html", communes=communes, cultures=cultures, horizons=HORIZONS,
         choix=choix, erreur=erreur, resultats=resultats, modeles=MODELES, modeles_utilises=modeles_utilises,
         libelles_indicateurs=LIBELLES_INDICATEURS, libelles_verdicts=LIBELLES_VERDICTS, 
-        noms_courts=NOMS_COURTS_MODELES,
+        noms_courts=NOMS_COURTS_MODELES, graphiques=graphiques,
     ), code_http

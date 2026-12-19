@@ -112,6 +112,44 @@
                     <p class="note">{{ exemple.nb_jours_ignores }} jour(s) ignoré(s) pour cause de données manquantes.</p>
                 {% endif %}
 
+                <h3 class="titre-evolution">Évolution jusqu'en 2050</h3>
+                {% if graphiques and graphiques.values() | select | list %}
+                    <p class="note">La bande verte montre l'écart entre les 2 modèles (l'incertitude) : ligne pleine = MRI, pointillés = CMCC. Chaque point a la couleur du verdict.</p>
+                    {% for nom, g in graphiques.items() %}
+                        <figure class="graphique">
+                            <figcaption>{{ libelles_indicateurs[nom] }}</figcaption>
+                            {% if g %}
+                                <svg viewBox="0 0 {{ g.largeur }} {{ g.hauteur }}" role="img" aria-labelledby="desc-{{ nom }}">
+                                    <desc id="desc-{{ nom }}">{{ libelles_indicateurs[nom] }} : {{ g.resume }}</desc>
+                                    {% for t in g.graduations %}
+                                        <line class="grille" x1="{{ g.x_gauche }}" x2="{{ g.x_droite }}" y1="{{ t.y }}" y2="{{ t.y }}"></line>
+                                        <text class="graduation" x="{{ g.x_gauche - 8 }}" y="{{ t.y + 4 }}" text-anchor="end">{{ t.texte }}</text>
+                                    {% endfor %}
+                                    <polygon class="bande" points="{{ g.bande }}"></polygon>
+                                    {% for modele, coords in g.lignes.items() %}
+                                        <polyline class="ligne-modele ligne-{{ loop.index }}" points="{{ coords }}"></polyline>
+                                    {% endfor %}
+                                    {% for m in g.marqueurs %}
+                                        <circle class="point verdict-{{ m.verdict or 'aucun' }}" cx="{{ m.x }}" cy="{{ m.y }}" r="6">
+                                            <title>{{ m.horizon }} : {{ libelles_verdicts.get(m.verdict, "Non évaluable") }}</title>
+                                        </circle>
+                                    {% endfor %}
+                                    {% for a in g.axe %}
+                                        <text class="graduation" x="{{ a.x }}" y="{{ g.y_bas + 22 }}" text-anchor="middle">{{ a.texte }}</text>
+                                    {% endfor %}
+                                </svg>
+                                {% if not g.complet %}
+                                    <p class="note">Données incomplètes : certains horizons ou modèles ne sont pas encore calculés.</p>
+                                {% endif %}
+                            {% else %}
+                                <p class="note">Pas encore de données d'évolution pour cette commune et cette culture.</p>
+                            {% endif %}
+                        </figure>
+                    {% endfor %}
+                {% else %}
+                    <p class="note">L'évolution n'est pas encore disponible pour cette commune et cette culture.</p>
+                {% endif %}
+
             {% else %}
                 <p>Choisissez une commune, une culture et un horizon.</p>
             {% endif %}

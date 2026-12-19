@@ -370,6 +370,30 @@ h1, h2, h3 { color: var(--vert-fonce); line-height: 1.2; }
     color: #555555;
 }
 
+/* ----- Graphiques d'évolution (E3) : SVG dessiné par le serveur ----- */
+.titre-evolution { margin: 1.5rem 0 0.3rem; }
+
+.graphique {
+    margin: 0.8rem 0;
+    padding: 0.6rem 0.8rem;
+    background: white;
+    border-radius: 12px;
+}
+
+.graphique figcaption { font-weight: bold; color: var(--vert-fonce); }
+.graphique svg { display: block; width: 100%; height: auto; }
+.graphique .grille { stroke: #e2e2e2; stroke-width: 1; }
+.graphique .graduation { font-size: 13px; fill: #555555; }
+.graphique .bande { fill: #cfe3c9; stroke: none; }
+.graphique .ligne-modele { fill: none; stroke-width: 1.5; }
+.graphique .ligne-1 { stroke: #4a7c4e; }
+.graphique .ligne-2 { stroke: #4a7c4e; stroke-dasharray: 5 4; }
+.graphique .point { stroke: white; stroke-width: 2; }
+.graphique .point.verdict-viable     { fill: #2e7d32; }
+.graphique .point.verdict-a_risque   { fill: #c77700; }
+.graphique .point.verdict-non_viable { fill: #b3261e; }
+.graphique .point.verdict-aucun      { fill: #9e9e9e; }
+
 /* ----- Téléphone : résultats de la carte plus compacts ----- */
 @media (max-width: 700px) {
     .carte-mise-en-page { padding: 0.8rem; gap: 1rem; }
@@ -381,6 +405,9 @@ h1, h2, h3 { color: var(--vert-fonce); line-height: 1.2; }
     .tableau-indicateurs th:nth-child(2) { width: 38%; }
     .detail-modeles { hyphens: manual; }
     .pastille { padding: 0.15rem 0.5rem; font-size: 0.8rem; }
+    .graphique { padding: 0.6rem 0.4rem; }
+    .graphique .graduation { font-size: 20px; }      /* le SVG est réduit : on grossit le texte */
+    .graphique .point { r: 9px; }
 }
 
 /* ----- Formulaires de compte ----- */

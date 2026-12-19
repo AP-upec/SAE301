@@ -51,7 +51,8 @@ class TestCarteFourchette(unittest.TestCase):
     def setUp(self):
         self.anciens = {nom: getattr(carte, nom) for nom in
                         ("obtenir_serie", "calculer_fourchette", "calculer_et_enregistrer",
-                         "lister_communes", "lister_cultures")}
+                                                  "lister_communes", "lister_cultures", "lire_graphiques")}
+        carte.lire_graphiques = lambda code_insee, culture: None     # le graphique a ses propres tests
         carte.lister_communes = lambda: [("51454", "Reims")]
         carte.lister_cultures = lambda: [("vigne", "Vigne")]
         carte.calculer_fourchette = fausse_fourchette
