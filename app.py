@@ -10,6 +10,7 @@ from controllers.aPropos import bp_apropos
 from controllers.connexion import bp_connexion
 from controllers.rgpd import bp_rgpd
 from controllers.informations import bp_informations
+from controllers.en_2050 import bp_en_2050
 from models.identite import obtenir_id_session
 
 app = Flask(__name__)
@@ -78,6 +79,7 @@ app.register_blueprint(bp_tableau)
 app.register_blueprint(bp_apropos)
 app.register_blueprint(bp_connexion)
 app.register_blueprint(bp_informations)
+app.register_blueprint(bp_en_2050)
 app.register_blueprint(bp_rgpd)
 
 if __name__ == "__main__":
