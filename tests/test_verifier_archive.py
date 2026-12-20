@@ -187,5 +187,72 @@ def test_un_zip_fait_a_la_main_avec_tout_le_dossier_est_refuse():
     assert f"SECRET   la valeur de {NOM_MDP} de ton .env local se trouve dans .env" in problemes, problemes
 
 
+# --- Les zip rangés DANS l'archive (consigne du retour J3 : « y compris dans les archives qu'elle contient ») ---------
+def zip_en_octets(fichiers):
+    tampon = io.BytesIO()
+    with zipfile.ZipFile(tampon, "w") as z:
+        for nom, contenu in fichiers.items():
+            z.writestr(nom, contenu)
+    return tampon.getvalue()
+
+
+def test_un_env_range_dans_un_zip_de_l_archive_est_signale():
+    interieur = zip_en_octets({".env": f"{NOM_MDP}={VRAI_MDP}\n", "app.py": "print(1)\n"})
+    p = archive_avec({"sauvegarde/ancien.zip": interieur})
+    assert "SECRET   fichier d'environnement dans l'archive : sauvegarde/ancien.zip/.env" in p, p
+    assert not any(VRAI_MDP in x for x in p), "un secret ne doit jamais être affiché"
+
+
+def test_un_zip_dans_un_zip_dans_un_zip_est_ouvert_aussi():
+    niveau_3 = zip_en_octets({"projet/.env": "DB_USER=sae\n"})
+    niveau_2 = zip_en_octets({"b.zip": niveau_3})
+    p = archive_avec({"a.zip": niveau_2})
+    assert "SECRET   fichier d'environnement dans l'archive : a.zip/b.zip/projet/.env" in p, p
+
+
+def test_le_vrai_mot_de_passe_du_env_local_est_cherche_aussi_dans_les_zip_de_l_archive():
+    interieur = zip_en_octets({"notes.txt": f"le mot de passe est {VRAI_MDP}\n"})
+    with tempfile.TemporaryDirectory() as racine:
+        racine_avec_env(racine)
+        p = archive_avec({"vieux.zip": interieur}, racine)
+    assert f"SECRET   la valeur de {NOM_MDP} de ton .env local se trouve dans vieux.zip/notes.txt" in p, p
+    assert not any(VRAI_MDP in x for x in p)
+
+
+def test_un_secret_ecrit_en_clair_dans_un_zip_de_l_archive_est_signale():
+    interieur = zip_en_octets({"notes.txt": f"{NOM_MDP}={VRAI_MDP}\n"})
+    p = archive_avec({"vieux.zip": interieur})
+    assert any(x.startswith("SECRET   valeur écrite en clair dans vieux.zip/notes.txt") for x in p), p
+
+
+def test_un_zip_propre_dans_l_archive_ne_signale_rien_et_ne_change_pas_le_nombre_de_fichiers():
+    interieur = zip_en_octets({"donnees.csv": "a;b\n1;2\n"})
+    with tempfile.TemporaryDirectory() as tmp:
+        zip_ = faire_zip(tmp, {**FICHIERS_DE_BASE, "donnees.zip": interieur})
+        problemes, nombre = controler_archive(zip_)
+    assert problemes == [] and nombre == len(FICHIERS_DE_BASE) + 1, (problemes, nombre)
+
+
+def test_un_fichier_cite_qui_n_est_que_dans_un_zip_compte_comme_absent():
+    interieur = zip_en_octets({"calcul.py": "x = 1\n"})
+    p = archive_avec({"docs/notes.md": "Voir calcul.py\n", "ancien.zip": interieur})
+    assert "CITÉ     docs/notes.md cite « calcul.py », absent de l'archive" in p, p
+
+
+def test_une_archive_que_le_script_ne_sait_pas_ouvrir_est_signalee():
+    p = archive_avec({"sauvegarde.7z": b"7z\xbc\xaf\x27\x1c", "vieux.tar.gz": b"\x1f\x8b", "faux.zip": b"pas un zip"})
+    assert any(x.startswith("ARCHIVE  « sauvegarde.7z »") for x in p), p
+    assert any(x.startswith("ARCHIVE  « vieux.tar.gz »") for x in p), p
+    assert any(x.startswith("ARCHIVE  « faux.zip » ne s'ouvre pas") for x in p), p
+
+
+def test_un_zip_trop_profondement_range_est_signale_au_lieu_de_continuer():
+    contenu = zip_en_octets({"fin.txt": "rien\n"})
+    for nom in ("e.zip", "d.zip", "c.zip", "b.zip"):
+        contenu = zip_en_octets({nom: contenu})
+    p = archive_avec({"a.zip": contenu})
+    assert any(x.startswith("ARCHIVE  « a.zip/b.zip/c.zip/d.zip") and "trop profondément" in x for x in p), p
+
+
 if __name__ == "__main__":
     sys.exit(lancer(globals()))

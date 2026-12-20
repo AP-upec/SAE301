@@ -65,7 +65,7 @@ Plan écrit dans la revue du sprint 1 (J4, trois semaines) :
   - **Fin du précalcul de la carte et des courbes le 20/12** : dernière passe de 180 combinaisons (modèle CMCC, horizons 2030 à 2050), 0 échec ; puis 72 combinaisons relancées pour 3 communes lors du nettoyage décrit au § 4, 0 échec. Un second passage remplace les lignes, il ne crée pas de doublons.
   - **Contrat d'interface v3** (20/12) : `docs/CONTRAT-INTERFACE.md` décrit le code et la base tels qu'ils sont (18 décisions, comptes, session de précalcul, effacement, lectures pour la carte et les courbes). Avant, `main` contenait encore la v1.4. La règle de chaleur (décision 16) a été validée par l'auteur de l'indicateur.
   - **Plausibilité des verdicts** : outil `scripts/diagnostic_cultures.py` (15 tests) qui affiche, pour une commune, chaque indicateur et le verdict par culture et par horizon ; il a servi à corriger les règles trop sévères (voir § 4).
-  - **Fiabilité** : module de calcul passé de 31 à 66 tests ; preuve de mutation : 54 règles cassées volontairement, 54 détectées ; contrôle de l'archive (`scripts/verifier_archive.py`, 17 tests) qui cherche les secrets et les fichiers cités absents ; vérification des modèles climatiques (11 tests).
+  - **Fiabilité** : module de calcul passé de 31 à 66 tests ; preuve de mutation : 54 règles cassées volontairement, 54 détectées ; contrôle de l'archive (`scripts/verifier_archive.py`, 25 tests) qui cherche les secrets (y compris dans les zip rangés dans l'archive) et les fichiers cités absents ; vérification des modèles climatiques (11 tests).
 - En cours / non fait :
   - **Fenêtre de calcul propre à chaque culture** : faite pour 2 couples seulement (chaleur du blé, gel de l'olivier) ; les autres cultures gardent la période du 1er avril au 31 octobre.
   - **Affichage de la carte dans l'application** : le calcul et la page autonome `docs/decalage-2050.html` existent, mais aucune page de l'application ne montre la carte ni le décalage.
@@ -84,7 +84,7 @@ Plan écrit dans la revue du sprint 1 (J4, trois semaines) :
 
 ## 4. Obstacles & décisions
 - Suite donnée au retour de la revue du sprint 1 :
-  - **Secret livré** : le fichier `.env` se trouvait dans l'archive. `.env` est ignoré par Git ; `scripts/verifier_archive.py` refuse désormais une archive qui contient un secret (y compris dans l'historique Git si on le joint) ; le mot de passe de la base a été changé (pôle DEV). Le README décrit la marche à suivre si un mot de passe a été livré (le changer dans AlwaysData, puis dans le `.env` du serveur).
+  - **Secret livré** : le fichier `.env` se trouvait dans l'archive. `.env` est ignoré par Git ; `scripts/verifier_archive.py` refuse désormais une archive qui contient un secret (y compris dans un zip rangé dans l'archive, et dans l'historique Git si on le joint) ; le mot de passe de la base a été changé (pôle DEV). Le README décrit la marche à suivre si un mot de passe a été livré (le changer dans AlwaysData, puis dans le `.env` du serveur).
   - **Requête en étoile** : présente (`sql/requete_etoile.sql`).
   - **Contrat d'interface** : passé en **v3** le 20/12 (voir § 2) ; `main` contenait encore la v1.4 alors que le code citait déjà les décisions 10 à 16.
   - **« 0,1 jour de gel par an classe le maïs à Toulouse à risque »** (alerte du professeur) : corrigé, le gel est viable sous 1 jour par an (décision 15).

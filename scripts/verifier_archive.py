@@ -22,7 +22,10 @@ Ce que le script contrôle :
   4. aucun « utm_ » (traceur d'adresses web), y compris dans les liens cachés des .docx, .xlsx et .odt ;
   5. les fichiers cités dans les documents (docs/*.md, .docx, .txt) existent dans l'archive ;
   6. archive seulement : l'adresse de l'application déployée (docs/url-site.txt) et la fiche de revue du sprint
-     (docs/REVUE-SPRINT-2...) sont présentes.
+     (docs/REVUE-SPRINT-2...) sont présentes ;
+  7. archive seulement : les .zip placés DANS l'archive sont ouverts et contrôlés de la même façon (consigne du retour J3 :
+     « y compris dans les archives qu'elle contient »). Une archive qu'on ne sait pas ouvrir (.7z, .rar, .tar, .gz, zip
+     protégé par mot de passe ou abîmé) est signalée : il faut l'ouvrir soi-même.
 
 Code de sortie : 0 si rien n'est signalé, 1 sinon.
 """
@@ -51,6 +54,8 @@ FICHIERS_NON_CONTROLES = {"scripts/verifier_archive.py", "tests/test_verifier_ar
 DOSSIERS_INUTILES = {"cache", "__pycache__", "venv", ".venv", ".vscode", "cache_test"}
 FICHIERS_INUTILES = {"desktop.ini", ".DS_Store", "Thumbs.db"}
 MOTS_DES_VALEURS_SECRETES = ("PASS", "SECRET", "KEY", "TOKEN", "PWD")
+ARCHIVES_NON_LISIBLES = {".7z", ".rar", ".tar", ".tgz", ".gz", ".bz2", ".xz"}   # on ne sait pas les ouvrir : à signaler
+PROFONDEUR_MAX_ARCHIVES = 3                  # un zip dans un zip dans un zip... : au-delà, on le signale au lieu de continuer
 
 
 def git(*args, cwd=None):
@@ -189,15 +194,42 @@ def valeurs_secretes_locales(racine):
     return valeurs
 
 
+def contenus_des_archives_imbriquees(contenus, problemes, profondeur=1):
+    """Ouvre les .zip contenus dans l'archive (et ceux qu'ils contiennent) : {« archive.zip/fichier »: octets}.
+    Ce qu'on ne sait pas ouvrir est ajouté à `problemes` : mieux vaut un doute signalé qu'un secret ignoré."""
+    trouves = {}
+    for nom, octets in contenus.items():
+        suffixe = Path(nom).suffix.lower()
+        if suffixe in ARCHIVES_NON_LISIBLES:
+            problemes.append(f"ARCHIVE  « {nom} » est une archive que ce script ne sait pas ouvrir : ouvre-la toi-même et cherches-y un .env ou un mot de passe")
+        if suffixe != ".zip":
+            continue
+        if profondeur > PROFONDEUR_MAX_ARCHIVES:
+            problemes.append(f"ARCHIVE  « {nom} » est trop profondément rangée dans des zip : ouvre-la toi-même")
+            continue
+        try:
+            with zipfile.ZipFile(io.BytesIO(octets)) as z:
+                interieur = {f"{nom}/{n}": z.read(n) for n in z.namelist() if not n.endswith("/")}
+        except (zipfile.BadZipFile, zipfile.LargeZipFile, RuntimeError, NotImplementedError, OSError):
+            problemes.append(f"ARCHIVE  « {nom} » ne s'ouvre pas (abîmée ou protégée par un mot de passe) : ouvre-la toi-même")
+            continue
+        trouves.update(interieur)
+        trouves.update(contenus_des_archives_imbriquees(interieur, problemes, profondeur + 1))
+    return trouves
+
+
 def controler_archive(chemin_zip, racine=None, exiger_adresse_et_revue=True):
     """Contrôle le zip lui-même. Renvoie (liste de problèmes, nombre de fichiers)."""
     problemes = []
     with zipfile.ZipFile(chemin_zip) as z:
         noms = [n for n in z.namelist() if not n.endswith("/")]
         contenus = {n: z.read(n) for n in noms}
+    # Les secrets se cherchent partout, y compris dans les zip rangés dans l'archive ; le reste (fichiers cités,
+    # adresse, fiche de revue, nombre de fichiers) ne concerne que l'archive elle-même.
+    a_controler = {**contenus, **contenus_des_archives_imbriquees(contenus, problemes)}
     secretes = valeurs_secretes_locales(racine) if racine else {}
     documents = {}
-    for nom in noms:
+    for nom in a_controler:
         morceaux = nom.split("/")
         base, dossiers = morceaux[-1], set(morceaux[:-1])
         if est_un_env_interdit(base):
@@ -209,15 +241,15 @@ def controler_archive(chemin_zip, racine=None, exiger_adresse_et_revue=True):
                              "Ne le joins que si « python scripts/verifier_archive.py --historique » ne signale rien")
         elif dossiers & DOSSIERS_INUTILES or base in FICHIERS_INUTILES or base.startswith("~$"):
             problemes.append(f"INUTILE  fichier qui n'a rien à faire dans l'archive : {nom}")
-    for nom in noms:
+    for nom in a_controler:
         if nom in FICHIERS_NON_CONTROLES:
             continue
-        texte = texte_de_octets(nom, contenus[nom])
+        texte = texte_de_octets(nom, a_controler[nom])
         problemes += problemes_dans_le_texte(nom, texte)
         for cle, valeur in secretes.items():
-            if valeur.encode("utf-8") in contenus[nom] or valeur in texte:
+            if valeur.encode("utf-8") in a_controler[nom] or valeur in texte:
                 problemes.append(f"SECRET   la valeur de {cle} de ton .env local se trouve dans {nom}")
-        if est_un_document_a_lire(nom):
+        if nom in contenus and est_un_document_a_lire(nom):
             documents[nom] = texte_visible(nom, texte)
     problemes += problemes_fichiers_cites(documents, set(noms))
     if exiger_adresse_et_revue:
