@@ -72,7 +72,12 @@
                     Moyenne par an sur {{ exemple.periode }}, du 1<sup>er</sup> avril au 31 octobre
                     ({{ exemple.nb_annees }} année(s) prise(s) en compte).
                 </p>
-
+                {% if periodes_particulieres %}
+                    <p class="periode">
+                        Période propre à cette culture :
+                        {% for texte in periodes_particulieres %}{{ texte }}{% if not loop.last %} ; {% endif %}{% endfor %}.
+                    </p>
+                {% endif %}
                 <table class="tableau-indicateurs">
                     <caption>Détail des indicateurs (fourchette entre les 2 modèles)</caption>
                     <thead>
