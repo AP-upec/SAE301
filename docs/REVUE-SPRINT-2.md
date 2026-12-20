@@ -48,9 +48,10 @@ Plan écrit dans la revue du sprint 1 (J4, trois semaines) :
   - **Précalcul** des 4 horizons et des 2 modèles lancé par DEV (480 combinaisons ; fin du modèle CMCC terminée par l'équipe le 20/12 à cause de la limite horaire d'Open-Meteo) : les courbes d'évolution sont complètes.
   - **Document de conception DEV** mis à jour (versions du 11/12 et du 20/12/2026).
   - **Page Carte : période propre à chaque culture** (20/12, après un relevé de DATA) : sous la phrase « du 1er avril au 31 octobre », la page affiche la période particulière de la culture choisie quand il y en a une (par exemple, pour le blé tendre : stress thermique du 1er mai au 31 juillet). Les périodes sont lues dans le code de DATA (`FENETRES_PAR_CULTURE`), donc la page suit les règles de calcul ; un test a été ajouté dans `tests/test_carte_fourchette.py`. La variable `OPENMETEO_API_KEY` a aussi été ajoutée à `.env.example`.
+  - **Page « Et en 2050 ? »** (20/12, route `/en-2050`, `controllers/en_2050.py`) : la carte de France et le décalage des zones de culture dans l'application. On choisit une culture (la vigne par défaut) ; la page affiche deux cartes, le verdict des 10 communes en 1991-2020 puis en 2041-2050, et la liste des communes classées en « se dégrade » (entourées en noir sur la carte 2050), « stable » et « s'améliore », avec une note pour celles « pas encore calculées ». Elle lit les résultats précalculés par DATA (`preparer_carte_avant_apres`), donc aucun appel à l'API pendant l'affichage. La carte est un dessin SVG sans JavaScript (`models/carte_france.py`), qui réutilise le contour et la projection de `scripts/carte_decalage.py` (DATA) ; une culture inconnue donne une erreur 400 et une base indisponible un message d'erreur (503). 5 tests dans `tests/test_en_2050.py`.
 - En cours / non fait :
   - vérification d'accessibilité complète (clavier, contrastes) ;
-  - carte géographique interactive (données de DATA prêtes) et tri / export PDF du tableau : reportés au jalon 5, en priorisant le RGPD, les tests et le déploiement (consigne de la feuille de route) ;
+  - tri / export PDF du tableau : reportés au jalon 5, en priorisant le RGPD, les tests et le déploiement (consigne de la feuille de route) ; la carte du site n'a ni zoom ni JavaScript ;
 
 **📊 Pôle DATA**
 - Fait :
@@ -68,7 +69,6 @@ Plan écrit dans la revue du sprint 1 (J4, trois semaines) :
   - **Fiabilité** : module de calcul passé de 31 à 66 tests ; preuve de mutation : 54 règles cassées volontairement, 54 détectées ; contrôle de l'archive (`scripts/verifier_archive.py`, 25 tests) qui cherche les secrets (y compris dans les zip rangés dans l'archive) et les fichiers cités absents ; vérification des modèles climatiques (11 tests).
 - En cours / non fait :
   - **Fenêtre de calcul propre à chaque culture** : faite pour 2 couples seulement (chaleur du blé, gel de l'olivier) ; les autres cultures gardent la période du 1er avril au 31 octobre.
-  - **Affichage de la carte dans l'application** : le calcul et la page autonome `docs/decalage-2050.html` existent, mais aucune page de l'application ne montre la carte ni le décalage.
   - **Confirmation par toute l'équipe** des décisions 15, 17 et 18 du contrat : elles sont codées et testées, mais la colonne « Validé » du contrat ne l'indique pas encore.
   - **Vérification complète des 2 modèles** : `scripts/verifier_modeles` n'a pas été relancé en entier depuis le 17/12 (64 séries sur 80 à l'époque, toutes complètes) ; le précalcul du 20/12 a ensuite reçu toutes les séries sans échec.
 
@@ -79,7 +79,8 @@ Plan écrit dans la revue du sprint 1 (J4, trois semaines) :
 - Le 19/12, les branches `carte`, `data/lecture-courbes`, `feature/tache-auth-tableau-rgpd` et le graphique ont été fusionnés dans `main` ; tests complets réussis après la fusion.
 
 ## 3. Démonstration
-- Ce qui peut être montré : le parcours Reims → vigne → 2050 (fourchette des 2 modèles, verdict justifié par l'indicateur qui limite, désaccord entre modèles, quatre courbes d'évolution jusqu'en 2050) ; la création d'un compte et la connexion ; la page « Mes données » (effacer ses résultats, supprimer son compte) et la page de confidentialité ; la page `docs/decalage-2050.html` (que deviennent les 6 cultures d'ici 2050, commune par commune).
+- Ce qui peut être montré : le parcours Reims → vigne → 2050 (fourchette des 2 modèles, verdict justifié par l'indicateur qui limite, désaccord entre modèles, quatre courbes d'évolution jusqu'en 2050) ; la création d'un compte et la connexion ; la page « Mes données » (effacer ses résultats, supprimer son compte) et la page de confidentialité ; la page « Et en 2050 ? » (que deviennent les cultures d'ici 2050, commune par commune) et la page autonome `docs/decalage-2050.html` (les 6 cultures sur une seule page).
+- Démonstration sans filet (objectif du § 1) : faite le 20/12 depuis un téléphone, sur le site en ligne, et validée par le pôle DEV.
 - Retour : aucun retour du professeur sur ce sprint à la date du dépôt (20/12). Le retour du jalon 3 a été pris en compte (voir § 4).
 
 ## 4. Obstacles & décisions
@@ -105,7 +106,7 @@ Plan écrit dans la revue du sprint 1 (J4, trois semaines) :
 - Décisions prises :
   - **Pôle DEV :**
     - changement du mot de passe de la base et vérification manuelle de l'archive par chaque pôle avant chaque dépôt ;
-    - pas de bibliothèque JavaScript ni de service extérieur (CSP, RGPD, espace disque) : graphique en SVG dessiné par le serveur, carte prévue elle aussi en SVG ;
+    - pas de bibliothèque JavaScript ni de service extérieur (CSP, RGPD, espace disque) : graphique et carte en SVG dessinés par le serveur ;
     - appels aux 2 modèles en parallèle pour que l'attente ne double pas ;
     - en cas de désaccord entre les modèles, affichage du verdict le plus défavorable (décision 13 du contrat v2) ; repli sur un seul modèle si l'autre échoue (décision 14) ;
     - le graphique est un complément : s'il est indisponible, les résultats s'affichent quand même ;
@@ -126,7 +127,7 @@ Plan écrit dans la revue du sprint 1 (J4, trois semaines) :
   - Les résultats reposent sur **2 modèles sur 7** et sur une API gratuite limitée.
   - Les courbes ne sont pas toujours régulières : chaque point est une moyenne sur 10 ans. À Reims (vigne), le bilan hydrique est « à risque » en 2030 et 2040 puis « viable » en 2050, parce que la variation naturelle d'une décennie à l'autre est du même ordre que le changement.
   - À Orléans (diagnostic du 18/12, un seul modèle) : le blé est « à risque » dès la référence (6,7 jours de chaleur pour une limite de 5).
-  - La carte des communes et le décalage 2050 ne sont pas affichés dans l'application ; ils le sont dans la page autonome `docs/decalage-2050.html`, dont le contour de la France est simplifié.
+  - La carte des communes et le décalage 2050 sont affichés par la page « Et en 2050 ? » : le contour de la France est simplifié, il n'y a pas de zoom, et les 10 communes sont les seules représentées.
 
 ## 5. Indicateurs
 - Avancement vs prévu : pôle DEV : 90 % (estimation du pôle) ; pôle DATA : environ 90 % (estimation d'après les objectifs du § 1 : 5 atteints sur 6, 1 en partie : la fenêtre de calcul par culture).
@@ -134,17 +135,16 @@ Plan écrit dans la revue du sprint 1 (J4, trois semaines) :
 
 ## 6. Plan du prochain sprint
 - **Pôle DEV (J5) :**
-  - carte géographique interactive en SVG (données de `data/donnees_carte.py`) et décalage des zones de culture d'ici 2050 avec DATA ; tri et export PDF (feuille de style d'impression) du tableau ; vérification d'accessibilité ;
+  - tri et export PDF (feuille de style d'impression) du tableau ; vérification d'accessibilité ;
   - S01 : mise en production finale testée depuis une autre machine ; code documenté ; jeux d'essais ;
   - S02 : guide d'utilisation ; rapport final et journal IA ; démonstration répétée ;
   - S03 : soutenance.
 - **Pôle DATA (proposition, à valider en équipe) :**
   - chercher des sources pour les limites de 5 et 15 jours de chaleur et pour les seuils du bilan hydrique, et faire valider le cas de la pomme de terre ;
   - une période de calcul pour chaque culture et chaque indicateur (la page Carte lit ces périodes dans le code de DATA : elle suivra) ;
-  - aider DEV à afficher la carte des communes et le décalage 2050 dans l'application ;
   - relancer la vérification complète des 2 modèles et étudier un troisième modèle pour mieux mesurer l'incertitude ;
   - faire confirmer par toute l'équipe les décisions 15 à 18 du contrat.
-- Répartition DEV / DATA : **DATA** : sources, périodes par culture, vérification des modèles, validation des décisions ; **DEV** : affichage de la carte et du décalage, essai en ligne depuis plusieurs appareils.
+- Répartition DEV / DATA : **DATA** : sources, périodes par culture, vérification des modèles, validation des décisions ; **DEV** : essai en ligne depuis plusieurs appareils, vérification d'accessibilité.
 
 ## 7. Point d'équipe
 - Ce qui a bien marché :
