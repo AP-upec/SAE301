@@ -12,6 +12,7 @@
             {% if connecte %}
                 <h1 id="titre-connexion">Vous êtes connecté(e)</h1>
                 <p class="message-formulaire information" role="status">Vos prochains résultats seront liés à votre compte.</p>
+                <p class="authentification-lien"><a href="{{ url_for('rgpd.index') }}">Mes données : effacer mes résultats ou supprimer mon compte</a></p>
                 <form class="formulaire-authentification" method="post" action="{{ url_for('connexion.deconnexion') }}">
                     <button class="bouton-principal" type="submit">Se déconnecter</button>
                 </form>
