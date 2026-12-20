@@ -1,0 +1,98 @@
+{% extends "base.html" %}
+
+{% block titre %}Et en 2050 ?{% endblock %}
+
+{# Symbole dessiné (pas une lettre) : la couleur n'est jamais seule à porter le verdict #}
+{% macro symbole(verdict) -%}
+    {% if verdict == "viable" %}<path d="M-3.2 0.2 L-1 2.6 L3.4 -2.4"/>
+    {% elif verdict == "a_risque" %}<path d="M0 -3.6 L0 0.8 M0 3.1 L0 3.3"/>
+    {% elif verdict == "non_viable" %}<path d="M-2.8 -2.8 L2.8 2.8 M2.8 -2.8 L-2.8 2.8"/>
+    {% else %}<path d="M-1.6 -1.8 Q0 -4.4 1.8 -1.8 Q1.8 -0.4 0 0.6 L0 1.2 M0 3.1 L0 3.3"/>{% endif %}
+{%- endmacro %}
+
+{% macro icone(verdict) -%}
+    <svg class="carte-france icone" viewBox="-9 -9 18 18" aria-hidden="true">
+        <circle class="rond verdict-{{ verdict }}" r="7.5"/><g class="symbole">{{ symbole(verdict) }}</g>
+    </svg>
+{%- endmacro %}
+
+{% macro carte_svg(carte, titre) %}
+    <svg class="carte-france" viewBox="0 0 {{ carte.largeur }} {{ carte.hauteur }}" role="img" aria-label="{{ titre }}">
+        <polygon class="contour" points="{{ carte.contour }}"/>
+        {% for c in carte.communes %}
+            <g>
+                <title>{{ c.nom }} : {{ libelles_verdicts[c.verdict] }}</title>
+                {% if c.degrade %}<circle class="anneau-degrade" cx="{{ c.x }}" cy="{{ c.y }}" r="10.5"/>{% endif %}
+                <circle class="rond verdict-{{ c.verdict }}" cx="{{ c.x }}" cy="{{ c.y }}" r="7.5"/>
+                <g class="symbole" transform="translate({{ c.x }} {{ c.y }})">{{ symbole(c.verdict) }}</g>
+                <text class="nom" x="{{ c.nom_x }}" y="{{ c.nom_y }}" text-anchor="{{ c.ancre }}">{{ c.nom }}</text>
+            </g>
+        {% endfor %}
+    </svg>
+{% endmacro %}
+
+{% block contenu %}
+    <h1>Et en 2050, que deviennent nos cultures ?</h1>
+
+    <div class="carte-mise-en-page">
+
+        <form class="selection" method="get" action="{{ url_for('en_2050.index') }}">
+            <h2>Votre choix</h2>
+            <label for="culture">Culture</label>
+            <select id="culture" name="culture" required>
+                {% for valeur, texte in cultures %}
+                    <option value="{{ valeur }}" {% if choix == valeur %}selected{% endif %}>{{ texte }}</option>
+                {% endfor %}
+            </select>
+            <button type="submit">Voir les cartes</button>
+            <p class="patience">Pour dix communes de France : le verdict d'aujourd'hui, puis celui de 2050.</p>
+        </form>
+
+        <section class="resultat en-2050" aria-live="polite">
+            {% if erreur %}
+                <h2>Résultats</h2>
+                <p class="erreur" role="alert">{{ erreur }}</p>
+            {% else %}
+                <h2>{{ nom_culture }}</h2>
+
+                <ul class="legende-verdicts" aria-label="Légende">
+                    <li>{{ icone("viable") }} Viable</li>
+                    <li>{{ icone("a_risque") }} À risque</li>
+                    <li>{{ icone("non_viable") }} Non viable</li>
+                </ul>
+
+                <div class="deux-cartes">
+                    <figure>
+                        <figcaption>Aujourd'hui <small>(1991-2020)</small></figcaption>
+                        {{ carte_svg(carte_avant, nom_culture ~ " : verdicts en 1991-2020") }}
+                    </figure>
+                    <figure>
+                        <figcaption>En 2050 <small>(2041-2050)</small></figcaption>
+                        {{ carte_svg(carte_apres, nom_culture ~ " : verdicts en 2041-2050") }}
+                    </figure>
+                </div>
+
+                <ul class="evolutions">
+                    <li class="evolution-degrade">
+                        <strong>Se dégrade</strong> <small>(entourées en noir sur la carte 2050)</small>
+                        <span>{{ groupes.degrade | join(", ") or "aucune commune" }}</span>
+                    </li>
+                    <li class="evolution-ameliore">
+                        <strong>S'améliore</strong>
+                        <span>{{ groupes.ameliore | join(", ") or "aucune commune" }}</span>
+                    </li>
+                    <li class="evolution-stable">
+                        <strong>Ne change pas</strong>
+                        <span>{{ groupes.stable | join(", ") or "aucune commune" }}</span>
+                    </li>
+                </ul>
+                {% if groupes.incomplet %}
+                    <p class="note">Pas encore calculé : {{ groupes.incomplet | join(", ") }}.</p>
+                {% endif %}
+
+                <p class="note">Le verdict d'une commune est le plus prudent des 2 modèles climatiques.
+                    Une projection n'est pas une prédiction.</p>
+            {% endif %}
+        </section>
+    </div>
+{% endblock %}
