@@ -2,6 +2,7 @@ from concurrent.futures import ThreadPoolExecutor
 from flask import Blueprint, current_app, render_template, request, session
 from sqlalchemy.exc import SQLAlchemyError
 from data.acces_base import connecter
+from data.calcul_indicateurs import FENETRES_PAR_CULTURE
 from data.chaine import MODELES_RETENUS, calculer_et_enregistrer, calculer_fourchette
 from data.courbes import preparer_courbes
 from models.graphique import dessiner_courbe
@@ -33,6 +34,25 @@ LIBELLES_INDICATEURS = {
     "bilan_hydrique": "Bilan hydrique (pluie − évapotranspiration)",
 }
 LIBELLES_VERDICTS = {"viable": "Viable", "a_risque": "À risque", "non_viable": "Non viable"}
+
+
+MOIS = ["janvier", "février", "mars", "avril", "mai", "juin", "juillet",
+        "août", "septembre", "octobre", "novembre", "décembre"]
+
+
+def _date_en_texte(mois_jour):
+    """(5, 1) -> « 1er mai » ; (7, 31) -> « 31 juillet »."""
+    mois, jour = mois_jour
+    return f"{'1er' if jour == 1 else jour} {MOIS[mois - 1]}"
+
+
+def periodes_particulieres(code_culture):
+    """Indicateurs qui, pour cette culture, ne sont pas comptés du 1er avril au 31 octobre (décision 16 du contrat).
+    Ex. pour le blé tendre : ["Jours de stress thermique : du 1er mai au 31 juillet"]."""
+    return [f"{LIBELLES_INDICATEURS[indicateur]} : du {_date_en_texte(debut)} au {_date_en_texte(fin)}"
+            for (culture, indicateur), (debut, fin) in FENETRES_PAR_CULTURE.items()
+            if culture == code_culture]
+
 
 # Codes d'erreur du module de DATA (partie D du contrat) -> message pour l'utilisateur
 MESSAGES_ERREURS_DATA = {
@@ -181,4 +201,5 @@ def index():
         choix=choix, erreur=erreur, resultats=resultats, modeles=MODELES, modeles_utilises=modeles_utilises,
         libelles_indicateurs=LIBELLES_INDICATEURS, libelles_verdicts=LIBELLES_VERDICTS, 
         noms_courts=NOMS_COURTS_MODELES, graphiques=graphiques,
+        periodes_particulieres=periodes_particulieres(choix["culture"]),
     ), code_http

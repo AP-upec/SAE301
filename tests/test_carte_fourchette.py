@@ -118,5 +118,15 @@ class TestCarteFourchette(unittest.TestCase):
         self.assertNotIn("injoignable", texte)
 
 
+    def test_periode_propre_a_la_culture(self):
+        # Vigne : pas d'exception, seulement la période par défaut
+        code, texte = self.page()
+        self.assertNotIn("Période propre à cette culture", texte)
+        # Blé tendre : le stress thermique est compté du 1er mai au 31 juillet (décision 16)
+        carte.lister_cultures = lambda: [("ble_tendre", "Blé tendre")]
+        texte = self.client.get("/carte?code_insee=51454&culture=ble_tendre&horizon=2050").get_data(as_text=True)
+        self.assertIn("Période propre à cette culture", texte)
+        self.assertIn("du 1er mai au 31 juillet", texte)
+
 if __name__ == "__main__":
     unittest.main()
