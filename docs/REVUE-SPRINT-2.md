@@ -47,10 +47,10 @@ Plan écrit dans la revue du sprint 1 (J4, trois semaines) :
   - **Déploiement** : mises en ligne du 18/12 (fourchette, comptes), du 19/12 (graphique, travail de l'équipe) et du 20/12 (RGPD) ; testées depuis un autre appareil (téléphone) ; temps de réponse de 3 à 5 s pour une recherche complète ; espace disque de 73 Mo sur 100.
   - **Précalcul** des 4 horizons et des 2 modèles lancé par DEV (480 combinaisons ; fin du modèle CMCC terminée par l'équipe le 20/12 à cause de la limite horaire d'Open-Meteo) : les courbes d'évolution sont complètes.
   - **Document de conception DEV** mis à jour (versions du 11/12 et du 20/12/2026).
+  - **Page Carte : période propre à chaque culture** (20/12, après un relevé de DATA) : sous la phrase « du 1er avril au 31 octobre », la page affiche la période particulière de la culture choisie quand il y en a une (par exemple, pour le blé tendre : stress thermique du 1er mai au 31 juillet). Les périodes sont lues dans le code de DATA (`FENETRES_PAR_CULTURE`), donc la page suit les règles de calcul ; un test a été ajouté dans `tests/test_carte_fourchette.py`. La variable `OPENMETEO_API_KEY` a aussi été ajoutée à `.env.example`.
 - En cours / non fait :
   - vérification d'accessibilité complète (clavier, contrastes) ;
   - carte géographique interactive (données de DATA prêtes) et tri / export PDF du tableau : reportés au jalon 5, en priorisant le RGPD, les tests et le déploiement (consigne de la feuille de route) ;
-  - relevé par DATA, pas encore corrigé : la page Carte écrit « du 1er avril au 31 octobre » pour toutes les cultures, alors que la chaleur du blé (mai à juillet) et le gel de l'olivier (novembre à mars) ont une période propre ; la variable facultative `OPENMETEO_API_KEY` ne figure pas dans `.env.example`.
 
 **📊 Pôle DATA**
 - Fait :
@@ -121,7 +121,7 @@ Plan écrit dans la revue du sprint 1 (J4, trois semaines) :
 - **Limites connues, dites honnêtement :**
   - La **pomme de terre** reste jugée sévèrement : « non viable » dès 2030 à Orléans à cause de la chaleur (16 jours par an au-dessus de 30 °C pour une limite de 15).
   - Les limites de **5 et 15 jours** de chaleur et de **0,75 et 1,5 écart-type** sont des choix d'équipe, sans source.
-  - Seulement **deux exceptions** de période de calcul (blé, olivier) au lieu d'une fenêtre pour chaque culture. La page Carte écrit encore « du 1er avril au 31 octobre » pour toutes les cultures ; signalé au pôle DEV.
+  - Seulement **deux exceptions** de période de calcul (blé, olivier) au lieu d'une fenêtre pour chaque culture. Depuis le 20/12, la page Carte affiche la période propre à la culture quand il y en a une.
   - Le **gel de l'olivier** est une moyenne sur 10 ans : elle ne voit pas un gel exceptionnel, qui peut pourtant tuer des arbres.
   - Les résultats reposent sur **2 modèles sur 7** et sur une API gratuite limitée.
   - Les courbes ne sont pas toujours régulières : chaque point est une moyenne sur 10 ans. À Reims (vigne), le bilan hydrique est « à risque » en 2030 et 2040 puis « viable » en 2050, parce que la variation naturelle d'une décennie à l'autre est du même ordre que le changement.
@@ -140,11 +140,11 @@ Plan écrit dans la revue du sprint 1 (J4, trois semaines) :
   - S03 : soutenance.
 - **Pôle DATA (proposition, à valider en équipe) :**
   - chercher des sources pour les limites de 5 et 15 jours de chaleur et pour les seuils du bilan hydrique, et faire valider le cas de la pomme de terre ;
-  - une période de calcul pour chaque culture et chaque indicateur (la page Carte est à corriger par DEV en conséquence) ;
+  - une période de calcul pour chaque culture et chaque indicateur (la page Carte lit ces périodes dans le code de DATA : elle suivra) ;
   - aider DEV à afficher la carte des communes et le décalage 2050 dans l'application ;
   - relancer la vérification complète des 2 modèles et étudier un troisième modèle pour mieux mesurer l'incertitude ;
   - faire confirmer par toute l'équipe les décisions 15 à 18 du contrat.
-- Répartition DEV / DATA : **DATA** : sources, périodes par culture, vérification des modèles, validation des décisions ; **DEV** : affichage de la carte et du décalage, correction de la page Carte, essai en ligne depuis plusieurs appareils.
+- Répartition DEV / DATA : **DATA** : sources, périodes par culture, vérification des modèles, validation des décisions ; **DEV** : affichage de la carte et du décalage, essai en ligne depuis plusieurs appareils.
 
 ## 7. Point d'équipe
 - Ce qui a bien marché :
