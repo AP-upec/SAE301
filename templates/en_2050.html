@@ -45,7 +45,7 @@
                 {% endfor %}
             </select>
             <button type="submit">Voir les cartes</button>
-            <p class="patience">Pour dix communes de France : le verdict d'aujourd'hui, puis celui de 2050.</p>
+            <p class="patience">Pour dix communes de France : le verdict sur la période de référence (1991-2020), puis celui de 2050.</p>
         </form>
 
         <section class="resultat en-2050" aria-live="polite">
@@ -63,7 +63,7 @@
 
                 <div class="deux-cartes">
                     <figure>
-                        <figcaption>Aujourd'hui <small>(1991-2020)</small></figcaption>
+                        <figcaption>Climat de référence <small>(1991-2020)</small></figcaption>
                         {{ carte_svg(carte_avant, nom_culture ~ " : verdicts en 1991-2020") }}
                     </figure>
                     <figure>
