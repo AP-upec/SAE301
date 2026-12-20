@@ -8,6 +8,7 @@ from controllers.carte import bp_carte
 from controllers.tableau import bp_tableau
 from controllers.aPropos import bp_apropos
 from controllers.connexion import bp_connexion
+from controllers.rgpd import bp_rgpd
 from controllers.informations import bp_informations
 from models.identite import obtenir_id_session
 
@@ -77,6 +78,7 @@ app.register_blueprint(bp_tableau)
 app.register_blueprint(bp_apropos)
 app.register_blueprint(bp_connexion)
 app.register_blueprint(bp_informations)
+app.register_blueprint(bp_rgpd)
 
 if __name__ == "__main__":
     app.run(debug=True)

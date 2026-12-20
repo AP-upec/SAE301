@@ -1,0 +1,44 @@
+{% extends "base.html" %}
+
+{% block titre %}Mes données{% endblock %}
+
+{% block contenu %}
+    <article class="page-legale" aria-labelledby="titre-mes-donnees">
+        <p class="surtitre">Climature · Vie privée</p>
+        <h1 id="titre-mes-donnees">Mes données</h1>
+
+        {% if message %}<p class="message-formulaire information" role="status">{{ message }}</p>{% endif %}
+        {% if erreur %}<p class="message-formulaire erreur" role="alert">{{ erreur }}</p>{% endif %}
+
+        <h2>Ce que nous conservons</h2>
+        <p>Un identifiant de session aléatoire, sans information personnelle, dans le cookie de votre navigateur.
+            {% if nb_resultats is not none %}
+                <strong>{{ nb_resultats }} résultat(s)</strong> sont enregistrés pour cet identifiant.
+            {% endif %}
+        </p>
+        {% if connecte %}<p>Vous êtes connecté(e) : votre compte contient votre adresse e-mail et votre mot de passe haché.</p>{% endif %}
+        <p>Détails : <a href="{{ url_for('informations.confidentialite') }}">politique de confidentialité</a>.</p>
+
+        <h2>Effacer mes résultats</h2>
+        <p>Supprime tous les résultats enregistrés pour votre navigateur. Un nouvel identifiant vous est ensuite attribué.</p>
+        <form class="formulaire-authentification" method="post" action="{{ url_for('rgpd.effacer_resultats') }}">
+            <div class="consentement-formulaire">
+                <input id="confirmation-resultats" name="confirmation" type="checkbox" value="oui" required>
+                <label for="confirmation-resultats">Je confirme vouloir effacer mes résultats.</label>
+            </div>
+            <button class="bouton-principal" type="submit">Effacer mes résultats</button>
+        </form>
+
+        {% if connecte %}
+            <h2>Supprimer mon compte</h2>
+            <p>Supprime votre compte (e-mail et mot de passe) et tous les résultats qui lui sont rattachés. Cette action est définitive.</p>
+            <form class="formulaire-authentification" method="post" action="{{ url_for('rgpd.supprimer_compte') }}">
+                <div class="consentement-formulaire">
+                    <input id="confirmation-compte" name="confirmation" type="checkbox" value="oui" required>
+                    <label for="confirmation-compte">Je confirme vouloir supprimer définitivement mon compte.</label>
+                </div>
+                <button class="bouton-principal" type="submit">Supprimer mon compte</button>
+            </form>
+        {% endif %}
+    </article>
+{% endblock %}
